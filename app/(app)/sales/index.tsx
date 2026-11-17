@@ -20,7 +20,7 @@ import { toApiError, type ApiError } from '@/api/errors';
 import { useI18n } from '@/i18n';
 import { can } from '@/lib/rbac';
 import { salesDateRange, type SalesRange } from '@/lib/sales-range';
-import { formatIDR } from '@/lib/utils';
+import { formatIDR, formatShortDateTime } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth';
 import type { LowStockProduct, Sale } from '@/types';
 
@@ -122,17 +122,6 @@ export default function SalesScreen() {
     { value: 'REFUNDED' as const, label: t('sales.status.REFUNDED') },
     { value: 'CANCELLED' as const, label: t('sales.status.CANCELLED') },
   ];
-
-  function formatDate(value: string): string {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return value;
-    return date.toLocaleString(locale === 'id' ? 'id-ID' : 'en-US', {
-      day: '2-digit',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  }
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-background">
@@ -257,7 +246,8 @@ export default function SalesScreen() {
               </Badge>
             </View>
             <Text variant="muted">
-              {formatDate(sale.created_at)} · {sale.customer_name || t('sales.walkIn')}
+              {formatShortDateTime(sale.created_at, locale)} ·{' '}
+              {sale.customer_name || t('sales.walkIn')}
             </Text>
             <View className="flex-row items-center justify-between">
               <Text variant="muted">

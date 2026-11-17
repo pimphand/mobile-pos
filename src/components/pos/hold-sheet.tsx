@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
@@ -31,14 +31,16 @@ export function HoldSheet({ open, onOpenChange }: HoldSheetProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!open) {
+  // Reset saat sheet ditutup, bukan lewat effect, agar tidak ada render ganda.
+  function handleOpenChange(next: boolean) {
+    if (!next) {
       setMode('list');
       setTarget(null);
       setNotice(null);
       setError(null);
     }
-  }, [open]);
+    onOpenChange(next);
+  }
 
   async function doRestore(id: string) {
     setError(null);
@@ -77,7 +79,7 @@ export function HoldSheet({ open, onOpenChange }: HoldSheetProps) {
   const itemCount = items.reduce((sum, line) => sum + line.quantity, 0);
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title={t('hold.title')}>
+    <Sheet open={open} onOpenChange={handleOpenChange} title={t('hold.title')}>
       <View className="gap-3">
         <Text variant="muted">{t('hold.description')}</Text>
 
@@ -204,7 +206,7 @@ export function HoldSheet({ open, onOpenChange }: HoldSheetProps) {
           </ScrollView>
         )}
 
-        <Button variant="outline" size="sm" onPress={() => onOpenChange(false)}>
+        <Button variant="outline" size="sm" onPress={() => handleOpenChange(false)}>
           {t('hold.close')}
         </Button>
       </View>

@@ -75,7 +75,7 @@ export function isOfflineRetryDue(
 
 /** Baris struk yang disimpan untuk layar Sinkron (server tetap menghitung ulang). */
 export function snapshotOfflineItems(
-  lines: ReadonlyArray<{ name: string; skuCode?: string; quantity: number; unitPrice: number }>,
+  lines: readonly { name: string; skuCode?: string; quantity: number; unitPrice: number }[],
 ): OfflineSaleItem[] {
   return lines.map((line) => ({
     name: line.name,

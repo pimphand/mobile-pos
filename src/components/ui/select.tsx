@@ -11,7 +11,7 @@ export interface SelectOption<T extends string> {
 
 interface SelectProps<T extends string> {
   value: T | null;
-  options: ReadonlyArray<SelectOption<T>>;
+  options: readonly SelectOption<T>[];
   onChange(value: T): void;
   label?: string;
   placeholder?: string;

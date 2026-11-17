@@ -9,7 +9,7 @@ import { Text } from '@/components/ui/text';
 import { EmptyState, PageHeader, Screen } from '@/components/layout/screen';
 import { useI18n } from '@/i18n';
 import type { OfflineSaleRecord } from '@/lib/offline';
-import { formatIDR } from '@/lib/utils';
+import { formatIDR, formatShortDateTime } from '@/lib/utils';
 import { useConnectivityStore } from '@/stores/connectivity';
 import { useSyncStore } from '@/stores/sync';
 
@@ -60,22 +60,10 @@ export default function SyncScreen() {
     if (success) setNotice(t('sync.syncedCount', { count: 1 }));
   }
 
-  function formatDate(value: string): string {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return value;
-    return date.toLocaleString(locale === 'id' ? 'id-ID' : 'en-US', {
-      day: '2-digit',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  }
-
   return (
     <Screen>
       <PageHeader
         title={t('sync.title')}
-        subtitle={t('sync.subtitle')}
         right={
           <Button
             size="sm"
@@ -86,8 +74,6 @@ export default function SyncScreen() {
           </Button>
         }
       />
-
-      <Text variant="muted">{t('sync.description')}</Text>
 
       {offline ? (
         <Text className="rounded-lg border border-border bg-secondary p-3 text-sm">
@@ -140,7 +126,7 @@ export default function SyncScreen() {
             <View className="flex-row items-start justify-between gap-2">
               <View className="flex-1 gap-0.5">
                 <Text className="font-medium">{entry.id.slice(0, 8).toUpperCase()}</Text>
-                <Text variant="muted">{formatDate(entry.created_at)}</Text>
+                <Text variant="muted">{formatShortDateTime(entry.created_at, locale)}</Text>
               </View>
               <Badge variant={statusVariant(entry.status)}>
                 {entry.status === 'failed'
@@ -152,37 +138,15 @@ export default function SyncScreen() {
             </View>
 
             <View className="flex-row justify-between gap-2">
-              <Text variant="muted">{t('sync.customer')}</Text>
-              <Text className="shrink text-right">
+              <Text variant="muted" numberOfLines={1} className="shrink">
                 {entry.customer_name || t('sales.walkIn')}
               </Text>
-            </View>
-            <View className="flex-row justify-between gap-2">
-              <Text variant="muted">{t('sync.attempts', { count: entry.attempts })}</Text>
               <Text className="font-semibold">{formatIDR(entry.totals.total)}</Text>
             </View>
 
-            {entry.items.length > 0 ? (
-              <Text variant="muted" numberOfLines={2}>
-                {entry.items
-                  .map((item) => `${item.quantity}× ${item.name}`)
-                  .join(', ')}
-              </Text>
-            ) : null}
-
             {entry.error ? (
-              <Text className="text-sm text-destructive">
-                {t('sync.lastError', {
-                  message:
-                    entry.error === 'SYNC_INTERRUPTED'
-                      ? t('sync.interrupted')
-                      : entry.error,
-                })}
-              </Text>
-            ) : null}
-            {entry.last_attempt_at ? (
-              <Text variant="muted">
-                {t('sync.lastAttempt', { time: formatDate(entry.last_attempt_at) })}
+              <Text className="text-sm text-destructive" numberOfLines={1}>
+                {entry.error === 'SYNC_INTERRUPTED' ? t('sync.interrupted') : entry.error}
               </Text>
             ) : null}
 
@@ -208,9 +172,6 @@ export default function SyncScreen() {
           </CardContent>
         </Card>
       ))}
-
-      <Text variant="muted">{t('sync.autoHint')}</Text>
-      <Text variant="muted">{t('sync.duplicateHint')}</Text>
 
       <AlertDialog
         open={deleteTarget !== null}

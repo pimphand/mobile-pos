@@ -20,6 +20,18 @@ export function formatDigitsGrouped(digits: string): string {
   return clean ? Number(clean).toLocaleString('id-ID') : '';
 }
 
+/** Format tanggal ringkas untuk daftar: 17 Nov, 14.30. */
+export function formatShortDateTime(value: string, locale: 'id' | 'en'): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString(locale === 'id' ? 'id-ID' : 'en-US', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 /** Format tanggal struk untuk ESC/POS: dd/MM/yyyy HH.mm. */
 export function formatReceiptDate(value: string, locale: 'id' | 'en' = 'id'): string {
   const date = new Date(value);

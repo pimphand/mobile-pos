@@ -27,7 +27,22 @@ export default function AppTabsLayout() {
   );
 
   useEffect(() => {
+    const timerRef: { current: ReturnType<typeof setInterval> | null } = { current: null };
+
+    const startForegroundSync = () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      timerRef.current = setInterval(() => {
+        void syncAll();
+      }, 60_000);
+    };
+
+    const stopForegroundSync = () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      timerRef.current = null;
+    };
+
     void runSync();
+    startForegroundSync();
 
     const subscription = AppState.addEventListener('change', (next) => {
       if (next === 'active') {
@@ -35,15 +50,15 @@ export default function AppTabsLayout() {
         // ketika app kembali dari background tanpa antrean offline.
         void refreshShift();
         void runSync();
+        startForegroundSync();
+      } else {
+        stopForegroundSync();
       }
     });
-    const timer = setInterval(() => {
-      void syncAll();
-    }, 60_000);
 
     return () => {
       subscription.remove();
-      clearInterval(timer);
+      stopForegroundSync();
     };
   }, [runSync, syncAll, refreshShift]);
 

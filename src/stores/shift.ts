@@ -115,7 +115,7 @@ export const useShiftStore = create<ShiftState>((set, get) => ({
       // Ringkasan pendapatan diambil setelah tutup; kegagalannya tidak
       // membatalkan penutupan shift.
       const summary = await getShiftSummary(current.id).catch((err: unknown) => {
-        console.warn('getShiftSummary gagal', err);
+        if (__DEV__) console.warn('getShiftSummary gagal', err);
         return null;
       });
       set({ closedSummary: summary });

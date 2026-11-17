@@ -218,18 +218,6 @@ export async function removeQueueEntry(localId: string): Promise<void> {
   await db.runAsync('DELETE FROM sale_queue WHERE local_id = ?', localId);
 }
 
-export async function setQueueServerInvoice(
-  localId: string,
-  invoice: string,
-): Promise<void> {
-  const db = await getDatabase();
-  await db.runAsync(
-    'UPDATE sale_queue SET server_invoice = ? WHERE local_id = ?',
-    invoice,
-    localId,
-  );
-}
-
 export async function saveCacheValue(
   storeId: string,
   key: string,
@@ -257,13 +245,4 @@ export async function loadCacheValue<T>(storeId: string, key: string): Promise<T
   );
   if (!row) return null;
   return safeParse<T | null>(row.value, null);
-}
-
-export async function clearCacheValue(storeId: string, key: string): Promise<void> {
-  const db = await getDatabase();
-  await db.runAsync(
-    'DELETE FROM cache_meta WHERE store_id = ? AND key = ?',
-    storeId,
-    key,
-  );
 }

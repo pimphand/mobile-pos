@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Animated, Pressable, View } from 'react-native';
 import { Badge } from '@/components/ui/badge';
 import { Text } from '@/components/ui/text';
@@ -16,7 +16,7 @@ interface ProductCardProps {
 
 const SPRING = { stiffness: 340, damping: 22, mass: 0.9 };
 
-export function ProductCard({
+function ProductCardImpl({
   product,
   width,
   availableStock: stock,
@@ -77,3 +77,5 @@ export function ProductCard({
     </Animated.View>
   );
 }
+
+export const ProductCard = memo(ProductCardImpl);

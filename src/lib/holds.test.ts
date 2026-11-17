@@ -5,7 +5,6 @@ import {
   clampLinesToStock,
   holdsStorageKey,
   HOLD_LIMIT,
-  normalizeBarcodeCandidates,
   parseHeldOrders,
   serializeHeldOrders,
   type HeldOrder,
@@ -85,17 +84,6 @@ test('snapshot hold bertahan setelah serialisasi', () => {
   expect(parsed).toHaveLength(1);
   expect(parsed[0].items[0].unitPrice).toBe(20_000);
   expect(parsed[0].userId).toBe('user-a');
-});
-
-test('barcode UPC-A 13 digit dicoba dengan dan tanpa nol depan', () => {
-  expect(normalizeBarcodeCandidates('0123456789012')).toEqual([
-    '0123456789012',
-    '123456789012',
-  ]);
-  expect(normalizeBarcodeCandidates('123456789012')).toEqual([
-    '123456789012',
-    '0123456789012',
-  ]);
 });
 
 test('stok restore dipangkas dan item habis ditandai tidak tersedia', () => {

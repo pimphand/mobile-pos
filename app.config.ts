@@ -42,7 +42,6 @@ const config: ExpoConfig = {
   },
   plugins: [
     'expo-router',
-    ['expo-camera', { barcodeScannerEnabled: true }],
     'expo-sqlite',
     'expo-secure-store',
     ['expo-splash-screen', { image: './assets/splash-icon.png', backgroundColor: '#ffffff', imageWidth: 220 }],

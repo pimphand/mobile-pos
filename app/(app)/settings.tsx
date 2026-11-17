@@ -1,12 +1,13 @@
 import Constants from 'expo-constants';
 import { useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, View } from 'react-native';
 import { AlertDialog } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
+import { Sheet } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
 import { InfoRow, PageHeader, Screen } from '@/components/layout/screen';
 import { changePassword } from '@/api/auth';
@@ -30,6 +31,7 @@ export default function SettingsScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordOpen, setPasswordOpen] = useState(false);
 
   const apiBaseUrl = (Constants.expoConfig?.extra?.apiBaseUrl as string | undefined) ?? '—';
   const version = Constants.expoConfig?.version ?? '—';
@@ -54,6 +56,7 @@ export default function SettingsScreen() {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setPasswordOpen(false);
       Alert.alert(t('settings.passwordChanged'));
     } catch (error) {
       const apiError = toApiError(error);
@@ -65,7 +68,7 @@ export default function SettingsScreen() {
 
   return (
     <Screen>
-      <PageHeader title={t('settings.title')} subtitle={t('settings.subtitle')} />
+      <PageHeader title={t('settings.title')} />
 
       {offline ? <Text className="text-destructive">{t('settings.offline')}</Text> : null}
 
@@ -83,17 +86,12 @@ export default function SettingsScreen() {
             ]}
             onChange={setLocale}
           />
-          <Text variant="muted">{t('settings.languageHint')}</Text>
-          <Separator />
-          <InfoRow label={t('common.server')} value={apiBaseUrl} />
-          <InfoRow label={t('common.version')} value={version} />
         </CardContent>
       </Card>
 
       <Card>
         <CardContent className="gap-3">
           <Text className="text-base font-semibold">{t('settings.printerTitle')}</Text>
-          <Text variant="muted">{t('settings.printerHint')}</Text>
           <Select<'58' | '80'>
             label={t('settings.paperWidth')}
             value={String(paperWidthMm) as '58' | '80'}
@@ -108,9 +106,21 @@ export default function SettingsScreen() {
       </Card>
 
       <Card>
-        <CardContent className="gap-3">
-          <Text className="text-base font-semibold">{t('settings.passwordTitle')}</Text>
-          <Text variant="muted">{t('settings.passwordHint')}</Text>
+        <CardContent className="gap-2">
+          <InfoRow label={t('common.server')} value={apiBaseUrl} />
+          <InfoRow label={t('common.version')} value={version} />
+        </CardContent>
+      </Card>
+
+      <Button variant="outline" onPress={() => setPasswordOpen(true)}>
+        {t('settings.passwordTitle')}
+      </Button>
+      <Button variant="destructive" onPress={() => setConfirmOpen(true)}>
+        {t('settings.logout')}
+      </Button>
+
+      <Sheet open={passwordOpen} onOpenChange={setPasswordOpen} title={t('settings.passwordTitle')}>
+        <View className="gap-3">
           {passwordError ? <Text className="text-destructive">{passwordError}</Text> : null}
           <Input
             placeholder={t('settings.passwordCurrent')}
@@ -136,12 +146,8 @@ export default function SettingsScreen() {
           <Button disabled={passwordBusy} onPress={() => void handleChangePassword()}>
             {t('settings.passwordSave')}
           </Button>
-        </CardContent>
-      </Card>
-
-      <Button variant="destructive" onPress={() => setConfirmOpen(true)}>
-        {t('settings.logout')}
-      </Button>
+        </View>
+      </Sheet>
 
       <AlertDialog
         open={confirmOpen}

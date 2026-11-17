@@ -62,21 +62,6 @@ export function serializeHeldOrders(holds: HeldOrder[]): string {
   return JSON.stringify({ version: HOLDS_VERSION, holds });
 }
 
-/**
- * Android melaporkan UPC-A sebagai EAN-13 berawalan 0; coba kode asli lalu
- * varian tanpa/ dengan nol di depan.
- */
-export function normalizeBarcodeCandidates(raw: string): string[] {
-  const code = raw.trim();
-  if (!code) return [];
-
-  const candidates = [code];
-  if (/^\d{13}$/.test(code) && code.startsWith('0')) candidates.push(code.slice(1));
-  if (/^\d{12}$/.test(code)) candidates.push(`0${code}`);
-
-  return Array.from(new Set(candidates));
-}
-
 export interface StockClampResult {
   lines: CartLine[];
   adjusted: number;

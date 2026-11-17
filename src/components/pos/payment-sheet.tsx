@@ -1,5 +1,5 @@
 import { randomUUID } from 'expo-crypto';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -53,19 +53,13 @@ export function PaymentSheet({
   const storeId = user?.store_id;
   const shift = useShiftStore((state) => state.shift);
   const refreshShift = useShiftStore((state) => state.refresh);
-  const [receivedText, setReceivedText] = useState('');
+  const [draft, setDraft] = useState<{ total: number; text: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [offlineError, setOfflineError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (open) {
-      setReceivedText(String(totals.total));
-      setError(null);
-      setOfflineError(null);
-    }
-  }, [open, totals.total]);
-
+  // Nilai awal selalu total terbaru; ketikan pengguna disimpan per total.
+  const receivedText = draft && draft.total === totals.total ? draft.text : String(totals.total);
   const received = Number(receivedText) || 0;
   const change = received - totals.total;
 
@@ -172,6 +166,16 @@ export function PaymentSheet({
     return true;
   }
 
+  // Reset sesi bayar saat sheet ditutup, bukan lewat effect.
+  function handleOpenChange(next: boolean) {
+    if (!next) {
+      setDraft(null);
+      setError(null);
+      setOfflineError(null);
+    }
+    onOpenChange(next);
+  }
+
   async function submit() {
     if (!canSubmit || !storeId) return;
     setSubmitting(true);
@@ -200,14 +204,14 @@ export function PaymentSheet({
       const sale = await createSale(payload);
 
       onSuccess({ sale, cashReceived: received, change });
-      onOpenChange(false);
+      handleOpenChange(false);
     } catch (cause) {
       const apiError = toApiError(cause);
 
       if (apiError.code === 'UNAVAILABLE') {
         const queued = await queueOffline(payload);
         if (queued) {
-          onOpenChange(false);
+          handleOpenChange(false);
           return;
         }
 
@@ -234,7 +238,7 @@ export function PaymentSheet({
     : null;
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title={t('pay.title')}>
+    <Sheet open={open} onOpenChange={handleOpenChange} title={t('pay.title')}>
       <View className="gap-3">
         <View className="flex-row items-center justify-between">
           <Text variant="muted">{t('pay.total')}</Text>
@@ -251,7 +255,9 @@ export function PaymentSheet({
           <Text variant="label">{t('pay.received')}</Text>
           <Input
             value={receivedText}
-            onChangeText={(value) => setReceivedText(value.replace(/[^0-9]/g, ''))}
+            onChangeText={(value) =>
+              setDraft({ total: totals.total, text: value.replace(/[^0-9]/g, '') })
+            }
             keyboardType="number-pad"
             placeholder={String(totals.total)}
             autoFocus={false}
@@ -263,7 +269,7 @@ export function PaymentSheet({
             <Pressable
               key={value}
               accessibilityRole="button"
-              onPress={() => setReceivedText(String(value))}
+              onPress={() => setDraft({ total: totals.total, text: String(value) })}
               className="rounded-md border border-border px-3 py-1.5"
             >
               <Text className="text-sm">

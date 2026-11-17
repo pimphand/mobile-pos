@@ -3,12 +3,10 @@ import { ActivityIndicator, Animated, FlatList, Pressable, View } from 'react-na
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Link, useFocusEffect } from 'expo-router';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Sheet } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
 import { EmptyState, PageHeader } from '@/components/layout/screen';
-import { BarcodeScannerSheet } from '@/components/pos/barcode-scanner-sheet';
 import { CartSheet } from '@/components/pos/cart-sheet';
 import { CustomerSheet } from '@/components/pos/customer-sheet';
 import { HoldSheet } from '@/components/pos/hold-sheet';
@@ -16,16 +14,14 @@ import { PaymentSheet, type PaymentResult } from '@/components/pos/payment-sheet
 import { ProductCard } from '@/components/pos/product-card';
 import { ReceiptDialog, type ReceiptData } from '@/components/pos/receipt-dialog';
 import { ShiftStatusBar } from '@/components/pos/shift-status-bar';
-import { getProduct, getSkuByBarcode, listProducts } from '@/api/products';
+import { clearProductCache, listProductsCached } from '@/api/products';
 import { getSettings } from '@/api/settings';
 import { toApiError, type ApiError } from '@/api/errors';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useI18n } from '@/i18n';
 import { availableStock, calculateTotals } from '@/lib/cart';
-import { normalizeBarcodeCandidates } from '@/lib/holds';
 import { formatIDR } from '@/lib/utils';
 import {
-  findCachedSkuByBarcode,
   loadCatalog,
   loadSettingsSnapshot,
   saveCatalog,
@@ -56,6 +52,7 @@ export default function PosScreen() {
   const addItem = useCartStore((state) => state.addItem);
   const clearCart = useCartStore((state) => state.clear);
   const loadHolds = useHoldsStore((state) => state.load);
+  const holds = useHoldsStore((state) => state.holds);
   const offline = useConnectivityStore((state) => state.offline);
   const queuedCount = useSyncStore((state) => state.entries.length);
   const loadQueue = useSyncStore((state) => state.load);
@@ -83,9 +80,6 @@ export default function PosScreen() {
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [customerOpen, setCustomerOpen] = useState(false);
   const [holdsOpen, setHoldsOpen] = useState(false);
-  const [scannerOpen, setScannerOpen] = useState(false);
-  const [scanBusy, setScanBusy] = useState(false);
-  const [scanError, setScanError] = useState<string | null>(null);
 
   const totals = calculateTotals(items, taxRate, discount);
 
@@ -95,7 +89,7 @@ export default function PosScreen() {
     const storeId = useAuthStore.getState().user?.store_id;
 
     try {
-      const next = await listProducts(term);
+      const next = await listProductsCached(term);
       setProducts(next);
       // Cache penuh hanya dari katalog tanpa filter; hasil pencarian tidak boleh
       // menimpa snapshot offline dengan sebagian produk.
@@ -128,8 +122,6 @@ export default function PosScreen() {
   }, []);
 
   useEffect(() => {
-    void loadProducts();
-
     void (async () => {
       const storeId = useAuthStore.getState().user?.store_id;
       try {
@@ -165,6 +157,12 @@ export default function PosScreen() {
     void loadQueue();
   }, [loadHolds, loadQueue]);
 
+  // Pencarian realtime: jalankan 300 ms setelah pengetikan berhenti.
+  useEffect(() => {
+    const timer = setTimeout(() => void loadProducts(query), 300);
+    return () => clearTimeout(timer);
+  }, [query, loadProducts]);
+
   useFocusEffect(
     useCallback(() => {
       void refreshShift();
@@ -182,7 +180,7 @@ export default function PosScreen() {
     (sku) => sku.is_active && sku.stock > 0,
   );
 
-  function markAdded(productId: string) {
+  const markAdded = useCallback((productId: string) => {
     setAddedProductId(productId);
     if (addedTimer.current) clearTimeout(addedTimer.current);
     addedTimer.current = setTimeout(() => {
@@ -193,9 +191,9 @@ export default function PosScreen() {
       Animated.spring(cartPulse, { toValue: 1.12, useNativeDriver: true, stiffness: 340, damping: 22, mass: 0.9 }),
       Animated.spring(cartPulse, { toValue: 1, useNativeDriver: true, stiffness: 340, damping: 22, mass: 0.9 }),
     ]).start();
-  }
+  }, [cartPulse]);
 
-  function addSku(product: Product, sku: ProductSKU, barcode?: string) {
+  const addSku = useCallback((product: Product, sku: ProductSKU, barcode?: string) => {
     if (availableStock(sku.stock, sku.id, useCartStore.getState().items) <= 0) {
       return false;
     }
@@ -211,9 +209,9 @@ export default function PosScreen() {
     });
     markAdded(product.id);
     return true;
-  }
+  }, [addItem, markAdded]);
 
-  function addProduct(product: Product) {
+  const addProduct = useCallback((product: Product) => {
     if (!shiftOpen) return;
 
     const activeSkus = (product.skus ?? []).filter(
@@ -242,9 +240,10 @@ export default function PosScreen() {
       stock: product.stock,
     });
     markAdded(product.id);
-  }
+  }, [shiftOpen, addItem, addSku, markAdded]);
 
   function handlePaid(result: PaymentResult) {
+    clearProductCache();
     setReceipt({
       ...result,
       lines: items,
@@ -258,68 +257,6 @@ export default function PosScreen() {
     setReceiptOpen(true);
     clearCart();
     void loadProducts(query);
-  }
-
-  async function handleScan(raw: string) {
-    setScanBusy(true);
-    setScanError(null);
-
-    try {
-      let sku: ProductSKU | null = null;
-      let lastError: unknown = null;
-
-      for (const candidate of normalizeBarcodeCandidates(raw)) {
-        try {
-          sku = await getSkuByBarcode(candidate);
-          break;
-        } catch (cause) {
-          lastError = cause;
-          if (toApiError(cause).code !== 'NOT_FOUND') throw cause;
-        }
-      }
-
-      if (!sku) throw lastError ?? new Error('BARCODE_NOT_FOUND');
-
-      const product = await getProduct(sku.product_id);
-      if (!product.is_active || !sku.is_active) {
-        setScanError(t('scan.unavailable'));
-        return;
-      }
-      if (availableStock(sku.stock, sku.id, useCartStore.getState().items) <= 0) {
-        setScanError(t('scan.outOfStock'));
-        return;
-      }
-
-      addSku(product, sku, raw.trim());
-      setScannerOpen(false);
-    } catch (cause) {
-      const code = toApiError(cause).code;
-
-      if (code === 'UNAVAILABLE') {
-        const storeId = useAuthStore.getState().user?.store_id;
-        if (storeId) {
-          const hit = await findCachedSkuByBarcode(storeId, raw).catch(() => null);
-          if (hit?.sku.is_active && hit.sku.stock > 0) {
-            if (!addSku(hit.product, hit.sku, raw.trim())) {
-              setScanError(t('scan.outOfStock'));
-              return;
-            }
-            setScannerOpen(false);
-            return;
-          }
-        }
-      }
-
-      setScanError(
-        code === 'NOT_FOUND'
-          ? t('scan.notFound')
-          : code === 'UNAVAILABLE'
-            ? t('scan.network')
-            : t('scan.error'),
-      );
-    } finally {
-      setScanBusy(false);
-    }
   }
 
   return (
@@ -364,27 +301,16 @@ export default function PosScreen() {
             <Input
               value={query}
               onChangeText={setQuery}
-              onSubmitEditing={() => void loadProducts(query)}
               returnKeyType="search"
               placeholder={t('pos.searchPlaceholder')}
               className="h-10 flex-1"
             />
             <Button
               size="sm"
-              variant="secondary"
-              onPress={() => void loadProducts(query)}
-            >
-              {t('pos.searchAction')}
-            </Button>
-            <Button
-              size="sm"
               variant="outline"
-              onPress={() => {
-                setScanError(null);
-                setScannerOpen(true);
-              }}
+              onPress={() => setHoldsOpen(true)}
             >
-              {t('scan.button')}
+              {t('pos.restoreHolds', { count: holds.length })}
             </Button>
           </View>
         ) : null}
@@ -508,13 +434,6 @@ export default function PosScreen() {
 
       <CustomerSheet open={customerOpen} onOpenChange={setCustomerOpen} />
       <HoldSheet open={holdsOpen} onOpenChange={setHoldsOpen} />
-      <BarcodeScannerSheet
-        open={scannerOpen}
-        onOpenChange={setScannerOpen}
-        onScan={(code) => void handleScan(code)}
-        busy={scanBusy}
-        error={scanError}
-      />
 
       <Sheet
         open={Boolean(skuTarget)}

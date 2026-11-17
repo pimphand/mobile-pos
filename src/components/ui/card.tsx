@@ -23,7 +23,3 @@ export function CardDescription({ className, ...props }: TextProps) {
 export function CardContent({ className, ...props }: ViewWithClass) {
   return <View className={cn('gap-3', className)} {...props} />;
 }
-
-export function CardFooter({ className, ...props }: ViewWithClass) {
-  return <View className={cn('flex-row items-center gap-2', className)} {...props} />;
-}

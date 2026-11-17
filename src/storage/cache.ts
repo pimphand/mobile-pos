@@ -1,5 +1,4 @@
 import type { CartLine } from '@/lib/cart';
-import { normalizeBarcodeCandidates } from '@/lib/holds';
 import {
   loadCacheValue,
   saveCacheValue,
@@ -63,7 +62,7 @@ export async function loadShiftSnapshot(
 /** Stok cache dikurangi setelah enqueue; server tetap otoritatif saat sync. */
 export async function reduceCachedStock(
   storeId: string,
-  lines: ReadonlyArray<Pick<CartLine, 'productId' | 'skuId' | 'quantity'>>,
+  lines: readonly Pick<CartLine, 'productId' | 'skuId' | 'quantity'>[],
 ): Promise<void> {
   const products = await loadCatalog(storeId);
   if (products.length === 0) return;
@@ -94,27 +93,4 @@ export async function reduceCachedStock(
   });
 
   await saveCatalog(storeId, next);
-}
-
-export interface CachedSkuHit {
-  product: Product;
-  sku: NonNullable<Product['skus']>[number];
-}
-
-/** Fallback scan saat API barcode tidak bisa dijangkau. */
-export async function findCachedSkuByBarcode(
-  storeId: string,
-  barcode: string,
-): Promise<CachedSkuHit | null> {
-  const candidates = normalizeBarcodeCandidates(barcode);
-  const products = await loadCatalog(storeId);
-
-  for (const product of products) {
-    for (const sku of product.skus ?? []) {
-      if (sku.barcode && candidates.includes(sku.barcode)) return { product, sku };
-      if (candidates.includes(sku.sku)) return { product, sku };
-    }
-  }
-
-  return null;
 }
