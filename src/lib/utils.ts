@@ -32,13 +32,16 @@ export function formatShortDateTime(value: string, locale: 'id' | 'en'): string 
   });
 }
 
-/** Format tanggal struk untuk ESC/POS: dd/MM/yyyy HH.mm. */
+/**
+ * Format waktu struk: "18 Nov 2026, 09.31". Sama dengan `formatReceiptDateTime`
+ * di web/desktop dan dialog struk mobile, jadi nota tercetak identik.
+ */
 export function formatReceiptDate(value: string, locale: 'id' | 'en' = 'id'): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString(locale === 'id' ? 'id-ID' : 'en-US', {
     day: '2-digit',
-    month: '2-digit',
+    month: 'short',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',

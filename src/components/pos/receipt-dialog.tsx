@@ -4,7 +4,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { Text } from '@/components/ui/text';
 import { useI18n } from '@/i18n';
-import { buildReceipt } from '@/lib/receipt';
+import { buildReceipt, receiptFooterAlign, showSetting } from '@/lib/receipt';
 import { isOfflineInvoice } from '@/lib/offline';
 import { formatIDR } from '@/lib/utils';
 import { usePrinterStore } from '@/stores/printer';
@@ -22,6 +22,8 @@ export interface ReceiptData {
   change: number;
   cashierName?: string;
   storeName?: string;
+  storeAddress?: string;
+  storePhone?: string;
   settings: StoreSettings | null;
 }
 
@@ -77,8 +79,8 @@ export function ReceiptDialog({ open, onOpenChange, receipt }: ReceiptDialogProp
         cashierName: receipt.cashierName ?? receipt.sale.cashier_name ?? undefined,
         customerName: receipt.customerName ?? receipt.sale.customer_name ?? undefined,
         storeName: receipt.storeName,
-        header: receipt.settings?.receipt_header ?? undefined,
-        footer: receipt.settings?.receipt_footer ?? undefined,
+        storeAddress: receipt.storeAddress,
+        storePhone: receipt.storePhone,
         settings: receipt.settings,
       }),
     );
@@ -97,6 +99,9 @@ export function ReceiptDialog({ open, onOpenChange, receipt }: ReceiptDialogProp
     locale === 'id' ? 'id-ID' : 'en-US',
     { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' },
   );
+  const footerAlign = receiptFooterAlign(settings);
+  const footerClass =
+    footerAlign === 'left' ? 'text-left' : footerAlign === 'right' ? 'text-right' : 'text-center';
 
   return (
     <Dialog
@@ -116,8 +121,22 @@ export function ReceiptDialog({ open, onOpenChange, receipt }: ReceiptDialogProp
     >
       <ScrollView className="max-h-[60vh]" contentContainerClassName="gap-1">
         {error ? <Text className="text-sm text-destructive">{t('receipt.printFailed')}</Text> : null}
-        {settings?.show_store_name !== false && receipt.storeName ? (
-          <Text className="text-center text-base font-semibold">{receipt.storeName}</Text>
+        {showSetting(settings, 'show_store_name') && receipt.storeName ? (
+          <Text className="text-center text-base font-semibold uppercase">{receipt.storeName}</Text>
+        ) : null}
+        {showSetting(settings, 'show_store_contact') ? (
+          <>
+            {receipt.storeAddress ? (
+              <Text variant="muted" className="text-center">
+                {receipt.storeAddress}
+              </Text>
+            ) : null}
+            {receipt.storePhone ? (
+              <Text variant="muted" className="text-center">
+                Telp: {receipt.storePhone}
+              </Text>
+            ) : null}
+          </>
         ) : null}
         {settings?.receipt_header ? (
           <Text variant="muted" className="text-center">
@@ -132,14 +151,17 @@ export function ReceiptDialog({ open, onOpenChange, receipt }: ReceiptDialogProp
           <Text className="text-sm text-destructive">{t('receipt.offline')}</Text>
         ) : null}
         <Row label={t('receipt.date')} value={createdAt} />
-        {settings?.show_cashier !== false && (receipt.cashierName || sale.cashier_name) ? (
+        {showSetting(settings, 'show_cashier') && (receipt.cashierName || sale.cashier_name) ? (
           <Row
             label={t('receipt.cashier')}
             value={receipt.cashierName ?? sale.cashier_name ?? '—'}
           />
         ) : null}
-        {settings?.show_customer !== false && receipt.customerName ? (
-          <Row label={t('receipt.customer')} value={receipt.customerName} />
+        {showSetting(settings, 'show_customer') ? (
+          <Row
+            label={t('receipt.customer')}
+            value={receipt.customerName ?? sale.customer_name ?? t('pay.walkIn')}
+          />
         ) : null}
 
         <Separator className="my-2" />
@@ -148,6 +170,12 @@ export function ReceiptDialog({ open, onOpenChange, receipt }: ReceiptDialogProp
           <View key={line.key} className="flex-row justify-between gap-2">
             <View className="flex-1">
               <Text className="text-sm">{line.name}</Text>
+              {showSetting(settings, 'show_item_sku') && line.skuCode ? (
+                <Text variant="muted">{line.skuCode}</Text>
+              ) : null}
+              {showSetting(settings, 'show_item_barcode') && line.barcode ? (
+                <Text variant="muted">{line.barcode}</Text>
+              ) : null}
               <Text variant="muted">
                 {line.quantity} × {formatIDR(line.unitPrice)}
               </Text>
@@ -159,24 +187,29 @@ export function ReceiptDialog({ open, onOpenChange, receipt }: ReceiptDialogProp
         <Separator className="my-2" />
 
         <Row label={t('receipt.subtotal')} value={formatIDR(sale.subtotal)} />
-        {settings?.show_discount !== false && receipt.discount > 0 ? (
+        {showSetting(settings, 'show_discount') && receipt.discount > 0 ? (
           <Row label={t('receipt.discount')} value={`−${formatIDR(receipt.discount)}`} />
         ) : null}
-        {settings?.show_tax !== false && sale.tax > 0 ? (
-          <Row label={`${t('receipt.tax')} (${receipt.taxRate}%)`} value={formatIDR(sale.tax)} />
+        {showSetting(settings, 'show_tax') && sale.tax > 0 ? (
+          <Row
+            label={`${t('receipt.tax')}${receipt.taxRate ? ` (${receipt.taxRate}%)` : ''}`}
+            value={formatIDR(sale.tax)}
+          />
         ) : null}
         <Row label={t('receipt.total')} value={formatIDR(sale.grand_total)} strong />
-        {settings?.show_payment !== false ? (
-          <Row label={t('receipt.paid')} value={`${t('pay.methodCash')} · ${formatIDR(receipt.cashReceived)}`} />
+        {showSetting(settings, 'show_payment') ? (
+          <Row label={t('pay.methodCash')} value={formatIDR(receipt.cashReceived)} />
         ) : null}
-        {settings?.show_change !== false ? (
+        {showSetting(settings, 'show_payment') &&
+        showSetting(settings, 'show_change') &&
+        receipt.change > 0 ? (
           <Row label={t('receipt.change')} value={formatIDR(receipt.change)} />
         ) : null}
 
         {settings?.receipt_footer ? (
           <>
             <Separator className="my-2" />
-            <Text variant="muted" className="text-center">
+            <Text variant="muted" className={footerClass}>
               {settings.receipt_footer}
             </Text>
           </>

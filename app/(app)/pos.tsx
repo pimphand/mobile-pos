@@ -205,7 +205,9 @@ export default function PosScreen() {
       skuCode: sku.sku,
       unitPrice: sku.selling_price,
       stock: sku.stock,
-      barcode,
+      // Barcode SKU ikut disimpan agar struk bisa mencetaknya walau item
+      // ditambahkan lewat ketuk, bukan pindai (show_item_barcode).
+      barcode: barcode || sku.barcode || undefined,
     });
     markAdded(product.id);
     return true;
@@ -251,6 +253,8 @@ export default function PosScreen() {
       discount: totals.discount,
       customerName: customer?.name,
       storeName: storeInfo?.name,
+      storeAddress: storeInfo?.address,
+      storePhone: storeInfo?.phone,
       cashierName: result.sale.cashier_name,
       settings,
     });

@@ -120,7 +120,12 @@ export default function SaleDetailScreen() {
         taxRate: settings?.tax_rate ?? 0,
         tax: saleToPrint.tax,
         total: saleToPrint.grand_total,
-        paymentMethod: detailToPrint.payments[0]?.payment_method,
+        // Kode mentah (CASH/CARD/…) tidak pernah dicetak: struk memakai label
+        // yang sama dengan web, dan jatuh ke "Dibayar" bila labelnya tak dikenal.
+        paymentMethod:
+          detailToPrint.payments[0]?.payment_method === 'CASH'
+            ? t('pay.methodCash')
+            : undefined,
         paid: detailToPrint.amount_paid,
         change: detailToPrint.change,
         cashierName: saleToPrint.cashier_name ?? undefined,

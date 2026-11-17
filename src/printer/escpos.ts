@@ -54,7 +54,7 @@ export function encodeReceipt(receipt: Receipt, options: EscPosOptions = {}): nu
     }
   };
 
-  if (receipt.storeName) emit(receipt.storeName, 'center');
+  if (receipt.storeName) emit(receipt.storeName.toUpperCase(), 'center');
   if (receipt.storeAddress) emit(receipt.storeAddress, 'center');
   if (receipt.storePhone) emit(`Telp: ${receipt.storePhone}`, 'center');
   if (receipt.header) emit(receipt.header, 'center');
@@ -78,10 +78,15 @@ export function encodeReceipt(receipt: Receipt, options: EscPosOptions = {}): nu
   emit('', 'left');
   emit(`Subtotal: ${formatIDR(receipt.subtotal)}`, 'left');
   if (receipt.discount > 0) emit(`Diskon: ${formatIDR(receipt.discount)}`, 'left');
-  if (receipt.tax > 0) emit(`Pajak: ${formatIDR(receipt.tax)}`, 'left');
+  if (receipt.tax > 0) {
+    const rate = receipt.taxRate ? ` (${receipt.taxRate}%)` : '';
+    emit(`Pajak${rate}: ${formatIDR(receipt.tax)}`, 'left');
+  }
   emit(`Total: ${formatIDR(receipt.total)}`, 'left');
   emit('', 'left');
-  if (receipt.paid !== undefined) emit(`Dibayar: ${formatIDR(receipt.paid)}`, 'left');
+  if (receipt.paid !== undefined) {
+    emit(`${receipt.paymentMethod ?? 'Dibayar'}: ${formatIDR(receipt.paid)}`, 'left');
+  }
   if (receipt.change) emit(`Kembalian: ${formatIDR(receipt.change)}`, 'left');
   emit('', 'left');
   if (receipt.footer) emit(receipt.footer, receipt.footerAlign ?? 'center');

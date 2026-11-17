@@ -70,6 +70,8 @@ export interface StoreSettings {
   tax_rate: number;
   receipt_header: string;
   receipt_footer: string;
+  /** Perataan kaki nota: 'left' | 'center' | 'right' (kosong = center). */
+  receipt_footer_align: string;
   show_store_name: boolean;
   show_store_contact: boolean;
   show_cashier: boolean;

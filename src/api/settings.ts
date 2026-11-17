@@ -1,8 +1,9 @@
+import { normalizeSettings } from '@/lib/settings';
 import type { StoreInfo, StoreSettings } from '@/types';
 import { http } from './client';
 
 interface SettingsResponse {
-  settings?: StoreSettings;
+  settings?: Record<string, unknown>;
   store_info?: StoreInfo;
 }
 
@@ -12,7 +13,7 @@ export async function getSettings(): Promise<{
 }> {
   const { data } = await http.get<SettingsResponse>('/v1/settings');
   return {
-    settings: data.settings ?? null,
+    settings: data.settings ? normalizeSettings(data.settings) : null,
     storeInfo: data.store_info ?? null,
   };
 }
