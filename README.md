@@ -40,9 +40,10 @@ app/                 # rute expo-router (file-based)
   _layout.tsx        # provider i18n + Stack
   index.tsx          # redirect ke /pos
   login.tsx          # form masuk (belum memanggil API)
+  shift.tsx          # buka shift (stack penuh, di luar shell bertab)
   (app)/             # shell bertab
     _layout.tsx      # Tabs + tab bar adaptif (bottom tabs / rail)
-    pos.tsx  shift.tsx  sync.tsx  settings.tsx
+    pos.tsx  sync.tsx  settings.tsx
     sales/index.tsx  sales/[id].tsx  sales/_layout.tsx
 src/
   api/               # client axios (refresh single-flight) + auth/sales

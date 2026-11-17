@@ -32,6 +32,14 @@ export async function login(
   return data;
 }
 
+/** Ganti password akses saat ini; server memverifikasi password lama. */
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  await http.post('/v1/auth/change-password', {
+    current_password: currentPassword,
+    new_password: newPassword,
+  });
+}
+
 /** Revoke refresh token di server; dibatasi 3 detik agar logout tetap cepat. */
 export async function revokeSession(
   refreshToken: string,

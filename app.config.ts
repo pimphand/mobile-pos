@@ -45,6 +45,7 @@ const config: ExpoConfig = {
     ['expo-camera', { barcodeScannerEnabled: true }],
     'expo-sqlite',
     'expo-secure-store',
+    ['expo-splash-screen', { image: './assets/splash-icon.png', backgroundColor: '#ffffff', imageWidth: 220 }],
     [
       'expo-build-properties',
       {

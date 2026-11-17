@@ -21,6 +21,15 @@ export interface CartTotals {
   total: number;
 }
 
+/** Stok katalog tetap utuh; barang di cart mengurangi stok yang bisa ditambahkan. */
+export function availableStock(stock: number, key: string, lines: CartLine[]): number {
+  const reserved = lines.reduce(
+    (sum, line) => sum + (line.key === key ? line.quantity : 0),
+    0,
+  );
+  return Math.max(0, stock - reserved);
+}
+
 /** R12: baris SKU yang sama digabung saat restore, qty dibatasi stok baris. */
 export function mergeCartLines(lines: CartLine[]): CartLine[] {
   const merged = new Map<string, CartLine>();

@@ -1,6 +1,6 @@
 /// <reference types="jest" />
 
-import { calculateTotals, mergeCartLines, type CartLine } from './cart';
+import { availableStock, calculateTotals, mergeCartLines, type CartLine } from './cart';
 
 function line(overrides: Partial<CartLine> = {}): CartLine {
   return {
@@ -14,6 +14,15 @@ function line(overrides: Partial<CartLine> = {}): CartLine {
     ...overrides,
   };
 }
+
+test('stok tersedia mengikuti jumlah cart dan tidak mengurangi varian lain', () => {
+  const items = [line({ quantity: 3 })];
+  expect(availableStock(10, 'sku-1', items)).toBe(7);
+  expect(availableStock(10, 'sku-2', items)).toBe(10);
+  expect(availableStock(10, 'sku-1', [line({ quantity: 1 })])).toBe(9);
+  expect(availableStock(10, 'sku-1', [])).toBe(10);
+  expect(availableStock(2, 'sku-1', items)).toBe(0);
+});
 
 test('subtotal, pajak, dan total dihitung dari seluruh baris', () => {
   const totals = calculateTotals(

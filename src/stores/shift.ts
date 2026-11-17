@@ -1,8 +1,8 @@
 import { create } from 'zustand';
-import { getCurrentShift, openShift } from '@/api/cashier';
+import { closeShift, getCurrentShift, getShiftSummary, openShift } from '@/api/cashier';
 import { toApiError, type ApiError } from '@/api/errors';
 import { loadShiftSnapshot, saveShiftSnapshot } from '@/storage/cache';
-import type { CashierShift } from '@/types';
+import type { CashierShift, ShiftSummary } from '@/types';
 import { useAuthStore } from './auth';
 
 type ShiftStatus = 'idle' | 'loading' | 'ready';
@@ -12,8 +12,13 @@ interface ShiftState {
   status: ShiftStatus;
   saving: boolean;
   error: ApiError | null;
+  /** Shift yang baru saja ditutup (sumber kas awal di layar). */
+  closedShift: CashierShift | null;
+  /** Ringkasan pendapatan shift yang baru ditutup; null bila gagal diambil. */
+  closedSummary: ShiftSummary | null;
   refresh(): Promise<void>;
   open(openingCash: number): Promise<CashierShift>;
+  close(actualCash: number, closingCash?: number): Promise<CashierShift>;
 }
 
 export const useShiftStore = create<ShiftState>((set, get) => ({
@@ -21,6 +26,8 @@ export const useShiftStore = create<ShiftState>((set, get) => ({
   status: 'idle',
   saving: false,
   error: null,
+  closedShift: null,
+  closedSummary: null,
 
   refresh: async () => {
     if (get().status === 'loading') return;
@@ -78,6 +85,43 @@ export const useShiftStore = create<ShiftState>((set, get) => ({
         throw apiError;
       }
 
+      set({ error: apiError });
+      throw apiError;
+    } finally {
+      set({ saving: false });
+    }
+  },
+
+  close: async (actualCash, closingCash) => {
+    const current = get().shift;
+    if (!current) throw new Error('Tidak ada shift yang bisa ditutup');
+    if (get().saving) throw new Error('Shift sedang diproses');
+    set({ saving: true, error: null });
+
+    try {
+      const user = useAuthStore.getState().user;
+      const storeId = user?.store_id;
+      const closed = await closeShift(current.id, actualCash, closingCash ?? actualCash);
+
+      // Simpan hasil tutup dulu agar layar langsung punya datanya.
+      set({ shift: null, status: 'ready', closedShift: closed, closedSummary: null });
+
+      // Shift tertutup tidak boleh lagi dipakai checkout offline, jadi snapshot
+      // lokalnya ikut dikosongkan.
+      if (storeId && user?.id) {
+        await saveShiftSnapshot(storeId, user.id, null).catch(() => undefined);
+      }
+
+      // Ringkasan pendapatan diambil setelah tutup; kegagalannya tidak
+      // membatalkan penutupan shift.
+      const summary = await getShiftSummary(current.id).catch((err: unknown) => {
+        console.warn('getShiftSummary gagal', err);
+        return null;
+      });
+      set({ closedSummary: summary });
+      return closed;
+    } catch (error) {
+      const apiError = toApiError(error);
       set({ error: apiError });
       throw apiError;
     } finally {

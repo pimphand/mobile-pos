@@ -13,3 +13,22 @@ export function formatIDR(amount: number): string {
     maximumFractionDigits: 0,
   }).format(Math.round(amount));
 }
+
+/** Format angka input dengan pemisah ribuan titik, mis. 1000000 -> 1.000.000. */
+export function formatDigitsGrouped(digits: string): string {
+  const clean = digits.replace(/[^0-9]/g, '');
+  return clean ? Number(clean).toLocaleString('id-ID') : '';
+}
+
+/** Format tanggal struk untuk ESC/POS: dd/MM/yyyy HH.mm. */
+export function formatReceiptDate(value: string, locale: 'id' | 'en' = 'id'): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString(locale === 'id' ? 'id-ID' : 'en-US', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}

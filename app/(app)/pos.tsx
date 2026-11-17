@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, FlatList, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Link, useFocusEffect } from 'expo-router';
 import { Button } from '@/components/ui/button';
@@ -21,7 +21,7 @@ import { getSettings } from '@/api/settings';
 import { toApiError, type ApiError } from '@/api/errors';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useI18n } from '@/i18n';
-import { calculateTotals } from '@/lib/cart';
+import { availableStock, calculateTotals } from '@/lib/cart';
 import { normalizeBarcodeCandidates } from '@/lib/holds';
 import { formatIDR } from '@/lib/utils';
 import {
@@ -70,6 +70,15 @@ export default function PosScreen() {
   const [cartOpen, setCartOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const [skuTarget, setSkuTarget] = useState<Product | null>(null);
+  const [addedProductId, setAddedProductId] = useState<string | null>(null);
+  const addedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [cartPulse] = useState(() => new Animated.Value(1));
+
+  useEffect(() => {
+    return () => {
+      if (addedTimer.current) clearTimeout(addedTimer.current);
+    };
+  }, []);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [customerOpen, setCustomerOpen] = useState(false);
@@ -173,7 +182,23 @@ export default function PosScreen() {
     (sku) => sku.is_active && sku.stock > 0,
   );
 
+  function markAdded(productId: string) {
+    setAddedProductId(productId);
+    if (addedTimer.current) clearTimeout(addedTimer.current);
+    addedTimer.current = setTimeout(() => {
+      setAddedProductId((current) => (current === productId ? null : current));
+    }, 450);
+
+    Animated.sequence([
+      Animated.spring(cartPulse, { toValue: 1.12, useNativeDriver: true, stiffness: 340, damping: 22, mass: 0.9 }),
+      Animated.spring(cartPulse, { toValue: 1, useNativeDriver: true, stiffness: 340, damping: 22, mass: 0.9 }),
+    ]).start();
+  }
+
   function addSku(product: Product, sku: ProductSKU, barcode?: string) {
+    if (availableStock(sku.stock, sku.id, useCartStore.getState().items) <= 0) {
+      return false;
+    }
     addItem({
       key: sku.id,
       productId: product.id,
@@ -184,6 +209,8 @@ export default function PosScreen() {
       stock: sku.stock,
       barcode,
     });
+    markAdded(product.id);
+    return true;
   }
 
   function addProduct(product: Product) {
@@ -204,6 +231,9 @@ export default function PosScreen() {
       return;
     }
 
+    // Produk dengan varian tidak boleh ditambahkan sebagai produk tanpa SKU.
+    if (product.skus?.length) return;
+
     addItem({
       key: product.id,
       productId: product.id,
@@ -211,6 +241,7 @@ export default function PosScreen() {
       unitPrice: product.selling_price,
       stock: product.stock,
     });
+    markAdded(product.id);
   }
 
   function handlePaid(result: PaymentResult) {
@@ -254,7 +285,7 @@ export default function PosScreen() {
         setScanError(t('scan.unavailable'));
         return;
       }
-      if (sku.stock <= 0) {
+      if (availableStock(sku.stock, sku.id, useCartStore.getState().items) <= 0) {
         setScanError(t('scan.outOfStock'));
         return;
       }
@@ -269,7 +300,10 @@ export default function PosScreen() {
         if (storeId) {
           const hit = await findCachedSkuByBarcode(storeId, raw).catch(() => null);
           if (hit?.sku.is_active && hit.sku.stock > 0) {
-            addSku(hit.product, hit.sku, raw.trim());
+            if (!addSku(hit.product, hit.sku, raw.trim())) {
+              setScanError(t('scan.outOfStock'));
+              return;
+            }
             setScannerOpen(false);
             return;
           }
@@ -294,7 +328,18 @@ export default function PosScreen() {
         <PageHeader
           title={t('pos.title')}
           subtitle={t('pos.subtitle')}
-          right={shiftOpen ? <Badge variant="secondary">{t('pos.shiftOpen')}</Badge> : undefined}
+          right={
+            shiftOpen ? (
+              <View className="flex-row items-center gap-2">
+                {/* <Badge variant="secondary">{t('pos.shiftOpen')}</Badge> */}
+                <Link href="/shift" asChild>
+                  <Button variant="destructive" size="sm" className="h-8 px-2.5" textClassName="text-xs">
+                    {t('shift.closeAction')}
+                  </Button>
+                </Link>
+              </View>
+            ) : undefined
+          }
         />
         {shift && shift.status === 'OPEN' ? <ShiftStatusBar shift={shift} /> : null}
 
@@ -371,13 +416,27 @@ export default function PosScreen() {
         <FlatList
           key={`catalog-${columns}`}
           data={products}
+          extraData={items}
           keyExtractor={(product) => product.id}
           numColumns={columns}
           columnWrapperStyle={{ gap: 12 }}
           contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 24 }}
           keyboardShouldPersistTaps="handled"
           renderItem={({ item }) => (
-            <ProductCard product={item} width={cardWidth} onPress={addProduct} />
+            <ProductCard
+              product={item}
+              width={cardWidth}
+              availableStock={
+                item.skus?.length
+                  ? item.skus.filter((sku) => sku.is_active).reduce(
+                      (sum, sku) => sum + availableStock(sku.stock, sku.id, items),
+                      0,
+                    )
+                  : availableStock(item.stock, item.id, items)
+              }
+              added={addedProductId === item.id}
+              onPress={addProduct}
+            />
           )}
           ListEmptyComponent={
             catalogError ? (
@@ -398,16 +457,18 @@ export default function PosScreen() {
 
       {shiftOpen && items.length > 0 ? (
         <View className="border-t border-border bg-background px-4 py-3">
-          <Button onPress={() => setCartOpen(true)}>
-            <View className="flex-1 flex-row items-center justify-between">
-              <Text className="text-primary-foreground">
-                {t('pos.cart')} · {t('pos.itemCount', { count: totals.itemCount })}
-              </Text>
-              <Text className="font-semibold text-primary-foreground">
-                {formatIDR(totals.total)}
-              </Text>
-            </View>
-          </Button>
+          <Animated.View style={{ transform: [{ scale: cartPulse }] }}>
+            <Button onPress={() => setCartOpen(true)}>
+              <View className="flex-1 flex-row items-center justify-between">
+                <Text className="text-primary-foreground">
+                  {t('pos.cart')} · {t('pos.itemCount', { count: totals.itemCount })}
+                </Text>
+                <Text className="font-semibold text-primary-foreground">
+                  {formatIDR(totals.total)}
+                </Text>
+              </View>
+            </Button>
+          </Animated.View>
         </View>
       ) : null}
 
@@ -463,23 +524,28 @@ export default function PosScreen() {
         title={t('pos.skuTitle')}
       >
         <View className="gap-2">
-          {skuOptions.map((sku) => (
-            <Pressable
-              key={sku.id}
-              accessibilityRole="button"
-              onPress={() => {
-                if (skuTarget) addSku(skuTarget, sku);
-                setSkuTarget(null);
-              }}
-              className="flex-row items-center justify-between rounded-md border border-border p-3"
-            >
-              <View className="gap-1">
-                <Text>{sku.variant || sku.sku}</Text>
-                <Text variant="muted">{t('pos.stock', { count: sku.stock })}</Text>
-              </View>
-              <Text>{formatIDR(sku.selling_price)}</Text>
-            </Pressable>
-          ))}
+          {skuOptions.map((sku) => {
+            const remaining = availableStock(sku.stock, sku.id, items);
+            return (
+              <Pressable
+                key={sku.id}
+                accessibilityRole="button"
+                disabled={remaining <= 0}
+                accessibilityState={{ disabled: remaining <= 0 }}
+                onPress={() => {
+                  if (skuTarget) addSku(skuTarget, sku);
+                  setSkuTarget(null);
+                }}
+                className={`flex-row items-center justify-between rounded-md border border-border p-3 ${remaining <= 0 ? 'opacity-50' : ''}`}
+              >
+                <View className="gap-1">
+                  <Text>{sku.variant || sku.sku}</Text>
+                  <Text variant="muted">{t('pos.stock', { count: remaining })}</Text>
+                </View>
+                <Text>{formatIDR(sku.selling_price)}</Text>
+              </Pressable>
+            );
+          })}
         </View>
       </Sheet>
     </SafeAreaView>

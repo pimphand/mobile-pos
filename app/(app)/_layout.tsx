@@ -72,7 +72,6 @@ export default function AppTabsLayout() {
       <Tabs.Screen name="sales" options={{ title: t('nav.sales') }} />
       <Tabs.Screen name="sync" options={{ title: t('nav.sync') }} />
       <Tabs.Screen name="settings" options={{ title: t('nav.settings') }} />
-      <Tabs.Screen name="shift" options={{ href: null, title: t('nav.shift') }} />
     </Tabs>
   );
 }

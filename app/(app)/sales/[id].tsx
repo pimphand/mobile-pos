@@ -9,15 +9,18 @@ import { Separator } from '@/components/ui/separator';
 import { Text } from '@/components/ui/text';
 import { EmptyState, PageHeader, Screen } from '@/components/layout/screen';
 import { cancelSale, getSale, refundSale } from '@/api/sales';
+import { getSettings } from '@/api/settings';
 import { toApiError, type ApiError } from '@/api/errors';
 import { useI18n } from '@/i18n';
+import { buildReceipt } from '@/lib/receipt';
 import { can } from '@/lib/rbac';
 import { formatIDR } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth';
 import { useConnectivityStore } from '@/stores/connectivity';
-import type { SaleDetail } from '@/types';
+import { usePrinterStore } from '@/stores/printer';
+import type { SaleDetail, StoreInfo, StoreSettings } from '@/types';
 
-type Action = 'refund' | 'cancel';
+type Action = 'refund' | 'cancel' | 'print';
 
 export default function SaleDetailScreen() {
   const { t, locale } = useI18n();
@@ -26,8 +29,11 @@ export default function SaleDetailScreen() {
   const id = typeof params.id === 'string' ? params.id : '';
   const user = useAuthStore((state) => state.user);
   const offline = useConnectivityStore((state) => state.offline);
+  const print = usePrinterStore((state) => state.print);
 
   const [detail, setDetail] = useState<SaleDetail | null>(null);
+  const [settings, setSettings] = useState<StoreSettings | null>(null);
+  const [storeInfo, setStoreInfo] = useState<StoreInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
   const [action, setAction] = useState<Action | null>(null);
@@ -45,6 +51,12 @@ export default function SaleDetailScreen() {
     setError(null);
     try {
       setDetail(await getSale(id));
+      const settingsResult = await getSettings().catch(() => ({
+        settings: null,
+        storeInfo: null,
+      }));
+      setSettings(settingsResult.settings);
+      setStoreInfo(settingsResult.storeInfo);
     } catch (cause) {
       setError(toApiError(cause));
     } finally {
@@ -85,6 +97,44 @@ export default function SaleDetailScreen() {
       setActionBusy(false);
       setAction(null);
     }
+  }
+
+  async function runPrint(): Promise<void> {
+    const saleToPrint = detail?.sale;
+    const detailToPrint = detail;
+    if (!saleToPrint || !detailToPrint) return;
+
+    const ok = await print(
+      buildReceipt({
+        invoiceNumber: saleToPrint.invoice_number,
+        createdAt: saleToPrint.created_at,
+        lines: detailToPrint.items.map((item) => ({
+          key: item.id,
+          name: item.product_name ?? item.product_id,
+          skuCode: item.sku_code,
+          quantity: item.quantity,
+          unitPrice: item.unit_price,
+        })),
+        subtotal: saleToPrint.subtotal,
+        discount: saleToPrint.discount,
+        taxRate: settings?.tax_rate ?? 0,
+        tax: saleToPrint.tax,
+        total: saleToPrint.grand_total,
+        paymentMethod: detailToPrint.payments[0]?.payment_method,
+        paid: detailToPrint.amount_paid,
+        change: detailToPrint.change,
+        cashierName: saleToPrint.cashier_name ?? undefined,
+        customerName: saleToPrint.customer_name ?? undefined,
+        storeName: storeInfo?.name,
+        storeAddress: storeInfo?.address,
+        storePhone: storeInfo?.phone,
+        header: settings?.receipt_header ?? undefined,
+        footer: settings?.receipt_footer ?? undefined,
+        settings,
+      }),
+    );
+
+    if (ok) setAction(null);
   }
 
   function formatDate(value: string): string {
@@ -298,7 +348,17 @@ export default function SaleDetailScreen() {
             </View>
           ) : null}
 
-          <Text variant="muted">{t('sales.printLater')}</Text>
+          {sale?.status === 'PAID' ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="flex-1"
+              disabled={actionBusy}
+              onPress={() => setAction('print')}
+            >
+              {t('sales.print')}
+            </Button>
+          ) : null}
         </>
       ) : null}
 
@@ -307,12 +367,33 @@ export default function SaleDetailScreen() {
         onOpenChange={(open) => {
           if (!open) setAction(null);
         }}
-        title={action === 'refund' ? t('sales.refundTitle') : t('sales.cancelTitle')}
-        description={action === 'refund' ? t('sales.refundBody') : t('sales.cancelBody')}
-        confirmLabel={action === 'refund' ? t('sales.refund') : t('sales.cancel')}
+        title={
+          action === 'refund'
+            ? t('sales.refundTitle')
+            : action === 'cancel'
+              ? t('sales.cancelTitle')
+              : t('sales.printTitle')
+        }
+        description={
+          action === 'refund'
+            ? t('sales.refundBody')
+            : action === 'cancel'
+              ? t('sales.cancelBody')
+              : t('sales.printBody')
+        }
+        confirmLabel={
+          action === 'refund'
+            ? t('sales.refund')
+            : action === 'cancel'
+              ? t('sales.cancel')
+              : t('sales.print')
+        }
         cancelLabel={t('common.cancel')}
         destructive={action === 'refund'}
-        onConfirm={() => void runAction()}
+        onConfirm={() => {
+          if (action === 'print') void runPrint();
+          else void runAction();
+        }}
       />
     </Screen>
   );

@@ -40,10 +40,11 @@ export const useCartStore = create<CartState>((set) => ({
 
       const existing = state.items.find((line) => line.key === item.key);
       if (existing) {
+        if (existing.unavailable || existing.quantity >= item.stock) return state;
         return {
           items: state.items.map((line) =>
             line.key === item.key
-              ? { ...line, quantity: Math.min(line.quantity + 1, line.stock) }
+              ? { ...line, stock: item.stock, quantity: line.quantity + 1 }
               : line,
           ),
         };
@@ -55,7 +56,7 @@ export const useCartStore = create<CartState>((set) => ({
   increment: (key) =>
     set((state) => ({
       items: state.items.map((line) =>
-        line.key === key
+        line.key === key && !line.unavailable
           ? { ...line, quantity: Math.min(line.quantity + 1, line.stock) }
           : line,
       ),

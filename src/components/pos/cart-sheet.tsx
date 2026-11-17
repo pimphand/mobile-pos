@@ -145,6 +145,7 @@ export function CartSheet({
           <View className="flex-row items-center justify-between gap-2">
             <Text variant="muted">{t('pos.discount')}</Text>
             <Input
+              accessibilityLabel={t('pos.discount')}
               value={discount > 0 ? String(discount) : ''}
               onChangeText={(value) => {
                 const digits = value.replace(/[^0-9]/g, '');
@@ -152,20 +153,23 @@ export function CartSheet({
               }}
               keyboardType="number-pad"
               placeholder="0"
-              className="h-9 w-28 text-right"
+              underlineColorAndroid="transparent"
+              className="h-12 w-28 shrink-0 py-0 text-right"
             />
           </View>
 
           <View className="flex-row items-center justify-between gap-2">
             <Text variant="muted">{t('pos.taxRate')}</Text>
             <Input
+              accessibilityLabel={t('pos.taxRate')}
               value={String(taxRate)}
               onChangeText={(value) => {
                 const digits = value.replace(/[^0-9]/g, '');
                 setTaxRate(digits ? Number(digits) : 0);
               }}
               keyboardType="number-pad"
-              className="h-9 w-28 text-right"
+              underlineColorAndroid="transparent"
+              className="h-12 w-28 shrink-0 py-0 text-right"
             />
           </View>
 

@@ -1,32 +1,13 @@
 import { Pressable, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { Text } from '@/components/ui/text';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { cn } from '@/lib/utils';
 
-/**
- * Props yang benar-benar dikirim Expo Router ke `tabBar`: cukup `state`,
- * `descriptors`, dan `navigateToTab`. Tidak bergantung pada tipe internal
- * @react-navigation agar tidak menambah dependensi hanya untuk tipe.
- */
-interface TabRoute {
-  key: string;
-  name: string;
-}
+const tabIcons: Record<string, string> = { pos: '▦', sales: '▤', sync: '↻', settings: '⚙' };
 
-interface TabDescriptor {
-  options: { title?: string };
-}
-
-interface AdaptiveTabBarProps {
-  state: { index: number; routes: TabRoute[] };
-  descriptors: Record<string, TabDescriptor | undefined>;
-  navigateToTab(routeKey: string): void;
-}
-
-export function AdaptiveTabBar({ state, descriptors, navigateToTab }: AdaptiveTabBarProps) {
+export function AdaptiveTabBar({ state, descriptors, navigateToTab, emitter, insets }: BottomTabBarProps) {
   const { isExpanded } = useBreakpoint();
-  const insets = useSafeAreaInsets();
 
   const items = state.routes.map((route, index) => {
     const options = descriptors[route.key]?.options ?? {};
@@ -35,12 +16,17 @@ export function AdaptiveTabBar({ state, descriptors, navigateToTab }: AdaptiveTa
     return {
       key: route.key,
       label: options.title ?? route.name,
+      accessibilityLabel: options.tabBarAccessibilityLabel ?? options.title ?? route.name,
+      testID: options.tabBarButtonTestID,
+      icon: tabIcons[route.name] ?? '•',
       focused,
       onPress: () => {
-        if (!focused) {
+        const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+        if (!focused && !event.defaultPrevented) {
           navigateToTab(route.key);
         }
       },
+      onLongPress: () => emitter.emit({ type: 'tabLongPress', target: route.key }),
     };
   });
 
@@ -61,12 +47,16 @@ export function AdaptiveTabBar({ state, descriptors, navigateToTab }: AdaptiveTa
             key={item.key}
             accessibilityRole="tab"
             accessibilityState={{ selected: item.focused }}
+            accessibilityLabel={item.accessibilityLabel}
+            testID={item.testID}
             onPress={item.onPress}
+            onLongPress={item.onLongPress}
             className={cn(
               'mb-1 min-h-14 items-center justify-center rounded-lg px-1',
               item.focused && 'bg-secondary',
             )}
           >
+            <Text accessible={false} className="text-xl">{item.icon}</Text>
             <Text
               className={cn(
                 'text-center text-[11px]',
@@ -84,23 +74,34 @@ export function AdaptiveTabBar({ state, descriptors, navigateToTab }: AdaptiveTa
 
   return (
     <View
-      className="flex-row border-t border-border bg-background"
-      style={{ paddingBottom: insets.bottom }}
+      className="shrink-0 flex-row border-t border-border bg-background pt-2"
+      style={{
+        paddingBottom: Math.max(insets.bottom, 8),
+        paddingLeft: Math.max(insets.left, 8),
+        paddingRight: Math.max(insets.right, 8),
+      }}
     >
       {items.map((item) => (
         <Pressable
           key={item.key}
           accessibilityRole="tab"
           accessibilityState={{ selected: item.focused }}
+          accessibilityLabel={item.accessibilityLabel}
+          testID={item.testID}
           onPress={item.onPress}
-          className="min-h-14 flex-1 items-center justify-center gap-1 py-2"
+          onLongPress={item.onLongPress}
+          className="min-h-14 min-w-0 flex-1 items-center justify-center gap-1 px-1"
         >
           <View
-            className={cn('h-1 w-8 rounded-full', item.focused ? 'bg-primary' : 'bg-transparent')}
-          />
+            className={cn('h-8 w-14 items-center justify-center rounded-full', item.focused && 'bg-secondary')}
+          >
+            <Text accessible={false} className={cn('text-2xl leading-7', item.focused ? 'text-primary' : 'text-muted-foreground')}>
+              {item.icon}
+            </Text>
+          </View>
           <Text
             className={cn(
-              'text-xs',
+              'text-center text-xs',
               item.focused ? 'font-medium text-foreground' : 'text-muted-foreground',
             )}
             numberOfLines={1}

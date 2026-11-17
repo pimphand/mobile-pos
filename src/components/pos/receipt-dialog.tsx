@@ -4,9 +4,12 @@ import { Dialog } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { Text } from '@/components/ui/text';
 import { useI18n } from '@/i18n';
-import type { CartLine } from '@/lib/cart';
+import { buildReceipt } from '@/lib/receipt';
 import { isOfflineInvoice } from '@/lib/offline';
 import { formatIDR } from '@/lib/utils';
+import { usePrinterStore } from '@/stores/printer';
+import type { ReceiptLine } from '@/printer/types';
+import type { CartLine } from '@/lib/cart';
 import type { Sale, StoreSettings } from '@/types';
 
 export interface ReceiptData {
@@ -41,6 +44,47 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
 
 export function ReceiptDialog({ open, onOpenChange, receipt }: ReceiptDialogProps) {
   const { t, locale } = useI18n();
+  const status = usePrinterStore((state) => state.status);
+  const error = usePrinterStore((state) => state.error);
+  const print = usePrinterStore((state) => state.print);
+  const printing = status === 'PRINTING';
+
+  async function handlePrint(): Promise<void> {
+    if (!receipt) return;
+
+    const ok = await print(
+      buildReceipt({
+        invoiceNumber: receipt.sale.invoice_number,
+        createdAt: receipt.sale.created_at,
+        lines: receipt.lines.map(
+          (line): ReceiptLine => ({
+            key: line.key,
+            name: line.name,
+            skuCode: line.skuCode,
+            barcode: line.barcode,
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+          }),
+        ),
+        subtotal: receipt.sale.subtotal,
+        discount: receipt.discount,
+        taxRate: receipt.taxRate,
+        tax: receipt.sale.tax,
+        total: receipt.sale.grand_total,
+        paymentMethod: t('pay.methodCash'),
+        paid: receipt.cashReceived,
+        change: receipt.change,
+        cashierName: receipt.cashierName ?? receipt.sale.cashier_name ?? undefined,
+        customerName: receipt.customerName ?? receipt.sale.customer_name ?? undefined,
+        storeName: receipt.storeName,
+        header: receipt.settings?.receipt_header ?? undefined,
+        footer: receipt.settings?.receipt_footer ?? undefined,
+        settings: receipt.settings,
+      }),
+    );
+
+    if (ok) onOpenChange(false);
+  }
 
   if (!receipt) {
     return (
@@ -60,12 +104,18 @@ export function ReceiptDialog({ open, onOpenChange, receipt }: ReceiptDialogProp
       onOpenChange={onOpenChange}
       title={t('receipt.title')}
       footer={
-        <Button size="sm" onPress={() => onOpenChange(false)}>
-          {t('receipt.done')}
-        </Button>
+        <View className="flex-row justify-end gap-2">
+          <Button size="sm" variant="outline" onPress={() => onOpenChange(false)}>
+            {t('receipt.done')}
+          </Button>
+          <Button size="sm" disabled={printing} onPress={() => void handlePrint()}>
+            {printing ? t('receipt.printing') : t('receipt.print')}
+          </Button>
+        </View>
       }
     >
       <ScrollView className="max-h-[60vh]" contentContainerClassName="gap-1">
+        {error ? <Text className="text-sm text-destructive">{t('receipt.printFailed')}</Text> : null}
         {settings?.show_store_name !== false && receipt.storeName ? (
           <Text className="text-center text-base font-semibold">{receipt.storeName}</Text>
         ) : null}

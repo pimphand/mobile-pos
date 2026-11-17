@@ -40,6 +40,30 @@ export interface CashierShift {
   status: string;
   opened_at: string;
   closed_at?: string;
+  cash_sales?: number;
+  cash_refund?: number;
+  expected_cash?: number;
+  actual_cash?: number;
+  cash_difference?: number;
+}
+
+export interface ShiftSummary {
+  shift_id: string;
+  cashier_name: string;
+  store_name: string;
+  opening_cash: number;
+  cash_sales: number;
+  cash_refund: number;
+  expected_cash: number;
+  actual_cash: number;
+  cash_difference: number;
+  total_transactions: number;
+  total_sales_amount: number;
+  /** Total penjualan per metode bayar, mis. { CASH: 50000, QRIS: 20000 }. */
+  revenue_by_method: Record<string, number>;
+  status: string;
+  opened_at: string;
+  closed_at: string;
 }
 
 export interface StoreSettings {

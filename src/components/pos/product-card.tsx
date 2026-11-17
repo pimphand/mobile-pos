@@ -1,4 +1,5 @@
-import { Pressable, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Animated, Pressable, View } from 'react-native';
 import { Badge } from '@/components/ui/badge';
 import { Text } from '@/components/ui/text';
 import { useI18n } from '@/i18n';
@@ -8,32 +9,56 @@ import type { Product } from '@/types';
 interface ProductCardProps {
   product: Product;
   width: number;
+  availableStock: number;
+  added?: boolean;
   onPress(product: Product): void;
 }
 
-export function ProductCard({ product, width, onPress }: ProductCardProps) {
+const SPRING = { stiffness: 340, damping: 22, mass: 0.9 };
+
+export function ProductCard({
+  product,
+  width,
+  availableStock: stock,
+  added,
+  onPress,
+}: ProductCardProps) {
   const { t } = useI18n();
   const activeSkus = (product.skus ?? []).filter((sku) => sku.is_active);
-  const stock = activeSkus.length > 0
-    ? activeSkus.reduce((sum, sku) => sum + sku.stock, 0)
-    : product.stock;
   const price = activeSkus.length > 0
     ? activeSkus.reduce((min, sku) => Math.min(min, sku.selling_price), activeSkus[0].selling_price)
     : product.selling_price;
   const disabled = stock <= 0;
 
+  const [scale] = useState(() => new Animated.Value(1));
+
+  useEffect(() => {
+    if (!added) return;
+    Animated.sequence([
+      Animated.spring(scale, { toValue: 1.25, useNativeDriver: true, ...SPRING }),
+      Animated.spring(scale, { toValue: 1, useNativeDriver: true, ...SPRING }),
+    ]).start();
+  }, [added, scale]);
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={product.name}
-      disabled={disabled}
-      onPress={() => onPress(product)}
-      style={{ width }}
-      className={cn(
-        'gap-1 rounded-xl border border-border bg-card p-3',
-        disabled && 'opacity-50',
-      )}
-    >
+    <Animated.View style={{ width, transform: [{ scale }] }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={product.name}
+        disabled={disabled}
+        onPress={() => onPress(product)}
+        onPressIn={() => {
+          if (disabled) return;
+          Animated.spring(scale, { toValue: 0.95, useNativeDriver: true, ...SPRING }).start();
+        }}
+        onPressOut={() => {
+          Animated.spring(scale, { toValue: 1, useNativeDriver: true, ...SPRING }).start();
+        }}
+        className={cn(
+          'w-full gap-1 rounded-xl border border-border bg-card p-3',
+          disabled && 'opacity-50',
+        )}
+      >
       <Text numberOfLines={2} className="text-sm font-medium">
         {product.name}
       </Text>
@@ -48,6 +73,7 @@ export function ProductCard({ product, width, onPress }: ProductCardProps) {
           {disabled ? t('pos.outOfStock') : t('pos.stock', { count: stock })}
         </Badge>
       </View>
-    </Pressable>
+      </Pressable>
+    </Animated.View>
   );
 }
