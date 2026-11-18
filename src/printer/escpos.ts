@@ -15,6 +15,8 @@ export function charsPerLine(paperWidthMm: PaperWidthMm = DEFAULT_PAPER_WIDTH_MM
 }
 
 const COMMAND_INIT = [0x1b, 0x40];
+const COMMAND_BOLD_ON = [0x1b, 0x45, 0x01];
+const COMMAND_BOLD_OFF = [0x1b, 0x45, 0x00];
 const COMMAND_LINE_FEED = 0x0a;
 const COMMAND_DRAWER = [0x1b, 0x64, 0x00];
 const COMMAND_CUT = [0x1d, 0x56];
@@ -40,7 +42,7 @@ export function encodeReceipt(receipt: Receipt, options: EscPosOptions = {}): nu
   const maxChars = charsPerLine(paperWidthMm);
   const bytes: number[] = [...COMMAND_INIT];
 
-  const emit = (text: string | undefined, align: ReceiptAlign = 'left'): void => {
+  const emit = (text: string | undefined, align: ReceiptAlign = 'left', bold = false): void => {
     const content = text ?? '';
     const rawLines = content.split(/\r\n|\r|\n/);
 
@@ -49,7 +51,9 @@ export function encodeReceipt(receipt: Receipt, options: EscPosOptions = {}): nu
         bytes.push(COMMAND_LINE_FEED);
         continue;
       }
+      if (bold) bytes.push(...COMMAND_BOLD_ON);
       bytes.push(...utf8Bytes(padLine(raw, maxChars, align)));
+      if (bold) bytes.push(...COMMAND_BOLD_OFF);
       bytes.push(COMMAND_LINE_FEED);
     }
   };
@@ -71,7 +75,7 @@ export function encodeReceipt(receipt: Receipt, options: EscPosOptions = {}): nu
     if (line.skuCode) emit(line.skuCode, 'left');
     if (line.barcode) emit(line.barcode, 'left');
     if (line.quantity > 0) emit(`${line.quantity} x ${formatIDR(line.unitPrice)}`, 'right');
-    emit(formatIDR(line.quantity * line.unitPrice), 'right');
+    emit(formatIDR(line.quantity * line.unitPrice), 'right', true);
     emit('', 'left');
   }
 

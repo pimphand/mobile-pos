@@ -180,7 +180,7 @@ export function ReceiptDialog({ open, onOpenChange, receipt }: ReceiptDialogProp
                 {line.quantity} × {formatIDR(line.unitPrice)}
               </Text>
             </View>
-            <Text className="text-sm">{formatIDR(line.unitPrice * line.quantity)}</Text>
+            <Text className="text-sm font-semibold">{formatIDR(line.unitPrice * line.quantity)}</Text>
           </View>
         ))}
 

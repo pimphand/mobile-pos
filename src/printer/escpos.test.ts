@@ -33,6 +33,15 @@ test('encoder menulis teks lalu baris baru (LF) per baris struk', () => {
   expect(text).toContain('INV-9');
 });
 
+test('nominal total per item dicetak tebal lalu kembali ke mode normal', () => {
+  const bytes = encodeReceipt(receipt());
+  const boldOn = bytes.findIndex((byte, index) => byte === 0x1b && bytes[index + 1] === 0x45 && bytes[index + 2] === 0x01);
+  const boldOff = bytes.findIndex((byte, index) => byte === 0x1b && bytes[index + 1] === 0x45 && bytes[index + 2] === 0x00);
+
+  expect(boldOn).toBeGreaterThan(-1);
+  expect(boldOff).toBeGreaterThan(boldOn);
+});
+
 test('lebar kertas 58mm memakai 32 karakter per baris', () => {
   expect(charsPerLine(58)).toBe(32);
   expect(charsPerLine(80)).toBe(48);
