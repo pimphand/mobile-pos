@@ -88,13 +88,6 @@ export default function SettingsScreen() {
 
       <PrinterSettings />
 
-      <Card>
-        <CardContent className="gap-2">
-          <InfoRow label={t('common.server')} value={apiBaseUrl} />
-          <InfoRow label={t('common.version')} value={version} />
-        </CardContent>
-      </Card>
-
       <Button variant="outline" onPress={() => setPasswordOpen(true)}>
         {t('settings.passwordTitle')}
       </Button>
