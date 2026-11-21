@@ -182,6 +182,8 @@ export interface SaleItemInput {
 
 export interface CreateSaleRequest {
   store_id: string;
+  checkout_id?: string;
+  shift_id?: string;
   items: SaleItemInput[];
   tax_rate: number;
   payment_method: string;

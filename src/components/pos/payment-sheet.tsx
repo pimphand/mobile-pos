@@ -10,15 +10,21 @@ import { toApiError, type ApiError } from '@/api/errors';
 import { useI18n } from '@/i18n';
 import type { CartLine, CartTotals } from '@/lib/cart';
 import {
-  buildOfflinePayload,
   offlineInvoice,
   snapshotOfflineItems,
   type OfflineSaleRecord,
 } from '@/lib/offline';
 import { formatIDR } from '@/lib/utils';
 import { loadCatalog, reduceCachedStock } from '@/storage/cache';
-import { enqueueSaleRecord } from '@/storage/db';
+import {
+  enqueueSaleRecord,
+  hasUnresolvedCheckout,
+  markQueueFailed,
+  markQueuePending,
+  removeQueueEntry,
+} from '@/storage/db';
 import { useAuthStore } from '@/stores/auth';
+import { useCartStore } from '@/stores/cart';
 import { useShiftStore } from '@/stores/shift';
 import { useSyncStore } from '@/stores/sync';
 import type { CreateSaleRequest, Customer, Sale } from '@/types';
@@ -79,43 +85,19 @@ export function PaymentSheet({
   const canSubmit =
     shiftOpen && received >= totals.total && totals.total > 0 && !submitting && !hasUnavailable;
 
-  async function queueOffline(payload: CreateSaleRequest): Promise<boolean> {
-    if (!user?.store_id || !user.id) {
-      setOfflineError(t('pay.offlineError'));
-      return false;
-    }
-
-    const shift = useShiftStore.getState().shift;
-    if (
-      !shift ||
-      shift.status !== 'OPEN' ||
-      shift.user_id !== user.id ||
-      shift.store_id !== user.store_id
-    ) {
-      setOfflineError(t('pay.offlineNoShift'));
-      return false;
-    }
-
-    const cachedProducts = await loadCatalog(user.store_id).catch(() => null);
-    if (!cachedProducts) {
-      setOfflineError(t('pay.offlineError'));
-      return false;
-    }
-
-    if (cachedProducts.length === 0) {
-      setOfflineError(t('pay.offlineNoCache'));
-      return false;
-    }
-
-    const localId = randomUUID();
+  function createQueueRecord(
+    payload: CreateSaleRequest,
+    cashier: NonNullable<typeof user>,
+    localId: string,
+  ): OfflineSaleRecord {
     const createdAt = new Date().toISOString();
-    const record: OfflineSaleRecord = {
+    return {
       id: localId,
-      store_id: user.store_id,
-      user_id: user.id,
-      username: user.username,
+      store_id: cashier.store_id,
+      user_id: cashier.id,
+      username: cashier.username,
       created_at: createdAt,
-      payload: buildOfflinePayload(payload, localId),
+      payload: { ...payload, checkout_id: localId },
       items: snapshotOfflineItems(lines),
       totals: {
         subtotal: totals.subtotal,
@@ -127,23 +109,34 @@ export function PaymentSheet({
       customer_name: customer?.name ?? '',
       payment_method: 'CASH',
       tax_rate: taxRate,
-      status: 'pending',
+      status: 'syncing',
       attempts: 0,
     };
 
+  }
+
+  async function confirmOfflinePayment(record: OfflineSaleRecord): Promise<boolean> {
+    const { id: localId, created_at: createdAt } = record;
+    if (!user?.store_id || useAuthStore.getState().user !== user) return false;
+
+    const cachedProducts = await loadCatalog(user.store_id).catch(() => null);
+    if (!cachedProducts) {
+      setOfflineError(t('pay.offlineError'));
+      return false;
+    }
+    if (cachedProducts.length === 0) {
+      setOfflineError(t('pay.offlineNoCache'));
+      return false;
+    }
+
     try {
-      await enqueueSaleRecord(record);
-    } catch (cause) {
-      setOfflineError(
-        cause instanceof Error && cause.message === 'QUEUE_LIMIT'
-          ? t('pay.offlineQueueFull')
-          : t('pay.offlineError'),
-      );
+      await markQueuePending(localId, 'Network unavailable');
+    } catch {
+      setOfflineError(t('pay.offlineError'));
       return false;
     }
 
     await reduceCachedStock(user.store_id, lines).catch(() => undefined);
-    void useSyncStore.getState().load();
 
     const sale: Sale = {
       id: localId,
@@ -162,7 +155,9 @@ export function PaymentSheet({
       created_at: createdAt,
     };
 
-    onSuccess({ sale, cashReceived: received, change });
+    if (useAuthStore.getState().user === user) {
+      onSuccess({ sale, cashReceived: received, change });
+    }
     return true;
   }
 
@@ -177,13 +172,22 @@ export function PaymentSheet({
   }
 
   async function submit() {
-    if (!canSubmit || !storeId) return;
+    if (!canSubmit || !storeId || !user || useAuthStore.getState().user !== user) return;
+    const current = useShiftStore.getState();
+    const activeShift = current.shift;
+    if (
+      current.saving || current.checkoutInProgress || activeShift?.status !== 'OPEN' ||
+      activeShift.user_id !== user?.id || activeShift.store_id !== storeId
+    ) return;
+
+    useShiftStore.setState({ checkoutInProgress: true });
     setSubmitting(true);
     setError(null);
     setOfflineError(null);
 
     const payload: CreateSaleRequest = {
       store_id: storeId,
+      shift_id: activeShift.id,
       items: lines.map((line) => ({
         product_id: line.productId,
         sku_id: line.skuId,
@@ -201,30 +205,61 @@ export function PaymentSheet({
     };
 
     try {
-      const sale = await createSale(payload);
+      const record = createQueueRecord(payload, user, randomUUID());
+      try {
+        if (await hasUnresolvedCheckout(storeId, user.id)) {
+          setOfflineError(t('pay.checkSync'));
+          return;
+        }
+        await enqueueSaleRecord(record);
+      } catch (cause) {
+        setOfflineError(
+          cause instanceof Error && cause.message === 'QUEUE_LIMIT'
+            ? t('pay.offlineQueueFull')
+            : t('pay.offlineError'),
+        );
+        return;
+      }
 
-      onSuccess({ sale, cashReceived: received, change });
-      handleOpenChange(false);
-    } catch (cause) {
-      const apiError = toApiError(cause);
+      if (useAuthStore.getState().user !== user) {
+        await removeQueueEntry(record.id).catch(() => undefined);
+        return;
+      }
 
-      if (apiError.code === 'UNAVAILABLE') {
-        const queued = await queueOffline(payload);
-        if (queued) {
+      let sale: Sale;
+      try {
+        sale = await createSale(record.payload);
+      } catch (cause) {
+        const apiError = toApiError(cause);
+        if (apiError.code === 'UNAVAILABLE' && await confirmOfflinePayment(record)) {
           handleOpenChange(false);
           return;
         }
 
-        // Alasan spesifik offline sudah ditampilkan oleh queueOffline.
-        setError(null);
-        return;
+        if (apiError.code === 'UNAVAILABLE' || !apiError.status || apiError.status >= 500) {
+          await markQueueFailed(record.id, 'SYNC_INTERRUPTED').catch(() => undefined);
+          if (useAuthStore.getState().user === user) useCartStore.getState().clear();
+          setOfflineError(t('pay.checkSync'));
+          return;
+        }
+        await removeQueueEntry(record.id).catch(() => undefined);
+        throw apiError;
       }
 
+      await removeQueueEntry(record.id).catch(() => undefined);
+      if (useAuthStore.getState().user === user) {
+        onSuccess({ sale, cashReceived: received, change });
+      }
+      handleOpenChange(false);
+    } catch (cause) {
+      const apiError = toApiError(cause);
       if (apiError.code === 'FAILED_PRECONDITION') {
         void refreshShift();
       }
       setError(apiError);
     } finally {
+      void useSyncStore.getState().load();
+      useShiftStore.setState({ checkoutInProgress: false });
       setSubmitting(false);
     }
   }
@@ -238,7 +273,13 @@ export function PaymentSheet({
     : null;
 
   return (
-    <Sheet open={open} onOpenChange={handleOpenChange} title={t('pay.title')}>
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!useShiftStore.getState().checkoutInProgress) handleOpenChange(next);
+      }}
+      title={t('pay.title')}
+    >
       <View className="gap-3">
         <View className="flex-row items-center justify-between">
           <Text variant="muted">{t('pay.total')}</Text>

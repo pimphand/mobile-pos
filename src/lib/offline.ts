@@ -35,15 +35,11 @@ export function isOfflineInvoice(invoiceNumber: string): boolean {
   return invoiceNumber.startsWith('OFFLINE-');
 }
 
-/**
- * Server tidak punya idempotency key. local_id dicatat di notes agar duplikat
- * akibat respons yang hilang bisa dikenali dan direfund manual.
- */
 export function buildOfflinePayload(
   base: Omit<CreateSaleRequest, 'notes'>,
   localId: string,
 ): CreateSaleRequest {
-  return { ...base, notes: offlineNote(localId) };
+  return { ...base, checkout_id: localId, notes: offlineNote(localId) };
 }
 
 export function canQueueOffline(count: number): boolean {

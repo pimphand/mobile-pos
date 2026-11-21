@@ -13,11 +13,14 @@ expo-env.d.ts
 /android
 *.orig.*
 *.jks
+*.keystore
+release.keystore
 *.p8
 *.p12
 *.key
 *.mobileprovision
 *.aab
+*.apk
 *.apks
 size-report.json
 

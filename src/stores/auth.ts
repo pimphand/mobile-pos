@@ -3,6 +3,8 @@ import { login as loginRequest, revokeSession, type AuthUser } from '@/api/auth'
 import { cancelRefresh, refreshAccessToken } from '@/api/client';
 import { toApiError, type ApiError } from '@/api/errors';
 import { tokenStore } from '@/auth/tokenStore';
+import { clearProductCache } from '@/api/products';
+import { useCartStore } from './cart';
 import { useConnectivityStore } from './connectivity';
 
 export type AuthStatus = 'idle' | 'restoring' | 'authenticated' | 'unauthenticated';
@@ -108,6 +110,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // Batalkan refresh yang masih berjalan sebelum menghapus token.
     cancelRefresh();
     tokenStore.setAccessToken(null);
+    useCartStore.setState(useCartStore.getInitialState());
+    clearProductCache();
     useConnectivityStore.getState().setOffline(false);
     set({ user: null, status: 'unauthenticated', offline: false, submitting: false, error: null });
     await tokenStore.clear();

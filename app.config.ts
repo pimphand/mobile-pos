@@ -44,6 +44,7 @@ const config: ExpoConfig = {
     'expo-router',
     'expo-sqlite',
     'expo-secure-store',
+    ['munim-bluetooth', { androidBluetoothPermissions: ['scan', 'connect'] }],
     ['expo-splash-screen', { image: './assets/splash-icon.png', backgroundColor: '#ffffff', imageWidth: 220 }],
     [
       'expo-build-properties',

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { BluetoothReceiptPrinter, getBluetoothSppTransport } from '@/printer/bluetooth';
+import { BluetoothReceiptPrinter, printerError } from '@/printer/bluetooth';
 import type { PaperWidthMm } from '@/printer/escpos';
 import type { Receipt } from '@/printer/types';
 
@@ -43,11 +43,11 @@ function parseSettings(raw: string | null): PrinterSettings {
 
 interface PrinterState extends PrinterSettings {
   status: PrinterStatus;
-  error: string | null;
+  error: ReturnType<typeof printerError> | 'printer.noDevice' | null;
   loaded: boolean;
   load(): Promise<void>;
-  update(settings: Partial<PrinterSettings>): Promise<void>;
-  print: (receipt: Receipt) => Promise<boolean>;
+  update(settings: Partial<PrinterSettings>): Promise<boolean>;
+  print: (receipt: Receipt, openDrawer?: boolean) => Promise<boolean>;
   testPrint: () => Promise<boolean>;
 }
 
@@ -75,15 +75,16 @@ export const usePrinterStore = create<PrinterState>((set, get) => ({
       autoPrint: next.autoPrint,
       openCashDrawerOnPrint: next.openCashDrawerOnPrint,
     };
-    set(value);
     try {
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+      set(value);
+      return true;
     } catch {
-      // Penyimpanan gagal: pengaturan tetap berlaku untuk sesi ini.
+      return false;
     }
   },
 
-  print: async (receipt) => {
+  print: async (receipt, openDrawer = true) => {
     const { status, deviceId, paperWidthMm, openCashDrawerOnPrint } = get();
 
     if (status === 'PRINTING') return false;
@@ -94,17 +95,20 @@ export const usePrinterStore = create<PrinterState>((set, get) => ({
 
     set({ status: 'PRINTING', error: null });
     try {
-      const printer = new BluetoothReceiptPrinter(deviceId, getBluetoothSppTransport());
-      await printer.connect(deviceId);
-      await printer.print(receipt, paperWidthMm);
-      if (openCashDrawerOnPrint) {
-        await printer.openCashDrawer();
+      const printer = new BluetoothReceiptPrinter(deviceId);
+      try {
+        await printer.connect(deviceId);
+        await printer.print(receipt, paperWidthMm);
+        if (openDrawer && openCashDrawerOnPrint) {
+          await printer.openCashDrawer();
+        }
+      } finally {
+        await printer.disconnect().catch(() => undefined);
       }
-      await printer.disconnect();
       set({ status: 'IDLE', error: null });
       return true;
     } catch (cause) {
-      set({ status: 'ERROR', error: cause instanceof Error ? cause.message : 'printer.error' });
+      set({ status: 'ERROR', error: printerError(cause) });
       return false;
     }
   },
@@ -124,6 +128,6 @@ export const usePrinterStore = create<PrinterState>((set, get) => ({
       paymentMethod: 'TEST',
       paid: 0,
       change: 0,
-    });
+    }, false);
   },
 }));

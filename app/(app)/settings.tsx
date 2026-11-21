@@ -10,20 +10,17 @@ import { Separator } from '@/components/ui/separator';
 import { Sheet } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
 import { InfoRow, PageHeader, Screen } from '@/components/layout/screen';
+import { PrinterSettings } from '@/components/pos/printer-settings';
 import { changePassword } from '@/api/auth';
 import { toApiError } from '@/api/errors';
 import { useI18n, type Locale } from '@/i18n';
 import { useAuthStore } from '@/stores/auth';
-import { usePrinterStore } from '@/stores/printer';
 
 export default function SettingsScreen() {
   const { t, locale, setLocale } = useI18n();
   const user = useAuthStore((state) => state.user);
   const offline = useAuthStore((state) => state.offline);
   const logout = useAuthStore((state) => state.logout);
-  const paperWidthMm = usePrinterStore((state) => state.paperWidthMm);
-  const printerName = usePrinterStore((state) => state.deviceName);
-  const updatePrinter = usePrinterStore((state) => state.update);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState('');
@@ -89,21 +86,7 @@ export default function SettingsScreen() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardContent className="gap-3">
-          <Text className="text-base font-semibold">{t('settings.printerTitle')}</Text>
-          <Select<'58' | '80'>
-            label={t('settings.paperWidth')}
-            value={String(paperWidthMm) as '58' | '80'}
-            options={[
-              { value: '58', label: '58mm' },
-              { value: '80', label: '80mm' },
-            ]}
-            onChange={(value) => void updatePrinter({ paperWidthMm: value === '58' ? 58 : 80 })}
-          />
-          <InfoRow label={t('settings.printerDevice')} value={printerName || '—'} />
-        </CardContent>
-      </Card>
+      <PrinterSettings />
 
       <Card>
         <CardContent className="gap-2">

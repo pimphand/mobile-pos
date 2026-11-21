@@ -20,22 +20,23 @@ export async function listProducts(search?: string): Promise<Product[]> {
 }
 
 const CACHE_TTL_MS = 60_000;
-const searchCache = new Map<string, { at: number; products: Product[] }>();
+let searchCache = new Map<string, { at: number; products: Product[] }>();
 
 /** Hasil katalog/pencarian disimpan singkat di memori; hanya respons sukses yang di-cache. */
 export async function listProductsCached(search?: string): Promise<Product[]> {
   const key = search?.trim().toLowerCase() ?? '';
-  const hit = searchCache.get(key);
+  const cache = searchCache;
+  const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.products;
 
   const products = await listProducts(search);
-  searchCache.set(key, { at: Date.now(), products });
+  cache.set(key, { at: Date.now(), products });
   return products;
 }
 
 /** Dipanggil setelah penjualan karena stok di server berubah. */
 export function clearProductCache(): void {
-  searchCache.clear();
+  searchCache = new Map();
 }
 
 export async function getProduct(id: string): Promise<Product> {

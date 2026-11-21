@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { createSale } from '@/api/sales';
 import { toApiError, type ApiError } from '@/api/errors';
-import { isOfflineRetryDue, type OfflineSaleRecord } from '@/lib/offline';
+import { buildOfflinePayload, isOfflineRetryDue, type OfflineSaleRecord } from '@/lib/offline';
 import {
   listQueue,
   markQueueFailed,
@@ -35,6 +35,17 @@ function scope() {
   return { storeId: user.store_id, userId: user.id };
 }
 
+function belongsToScope(entry: OfflineSaleRecord, current: NonNullable<ReturnType<typeof scope>>) {
+  return entry.store_id === current.storeId && entry.user_id === current.userId;
+}
+
+function submitQueuedSale(entry: OfflineSaleRecord) {
+  if (!entry.payload.checkout_id || !entry.payload.shift_id) {
+    throw { code: 'SHIFT_UNKNOWN', message: 'SHIFT_UNKNOWN' };
+  }
+  return createSale(buildOfflinePayload(entry.payload, entry.payload.checkout_id));
+}
+
 export const useSyncStore = create<SyncState>((set, get) => ({
   entries: [],
   loading: false,
@@ -54,7 +65,10 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     set({ loading: true });
     try {
       const entries = await listQueue(current.storeId, current.userId);
-      set({ entries, loading: false });
+      const active = scope();
+      if (active?.storeId === current.storeId && active.userId === current.userId) {
+        set({ entries, loading: false });
+      }
     } catch (cause) {
       set({ error: toApiError(cause), loading: false });
     }
@@ -68,12 +82,13 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     if (get().syncing) return { synced: 0, failed: 0 };
 
     const current = scope();
+    if (!current) return { synced: 0, failed: 0 };
     const now = Date.now();
     const pending = get().entries.filter(
       (entry) =>
-        entry.status === 'pending' && (force || isOfflineRetryDue(entry, now)),
+        belongsToScope(entry, current) && entry.status === 'pending' && (force || isOfflineRetryDue(entry, now)),
     );
-    if (!current || pending.length === 0) return { synced: 0, failed: 0 };
+    if (pending.length === 0) return { synced: 0, failed: 0 };
 
     set({ syncing: true, error: null });
     let synced = 0;
@@ -84,7 +99,10 @@ export const useSyncStore = create<SyncState>((set, get) => ({
       for (const entry of pending) {
         activeId = entry.id;
         const attemptedAt = new Date().toISOString();
-        await markQueueSyncing(entry.id);
+        if (!await markQueueSyncing(entry.id)) {
+          activeId = null;
+          continue;
+        }
         set({
           entries: get().entries.map((item) =>
             item.id === entry.id
@@ -100,7 +118,13 @@ export const useSyncStore = create<SyncState>((set, get) => ({
         });
 
         try {
-          const sale = await createSale(entry.payload);
+          const active = scope();
+          if (!active || !belongsToScope(entry, active)) {
+            await markQueuePending(entry.id, 'SESSION_CHANGED');
+            activeId = null;
+            break;
+          }
+          const sale = await submitQueuedSale(entry);
           await removeQueueEntry(entry.id);
           synced += 1;
           activeId = null;
@@ -167,12 +191,12 @@ export const useSyncStore = create<SyncState>((set, get) => ({
 
     const current = scope();
     const entry = get().entries.find((item) => item.id === id);
-    if (!current || !entry) return false;
+    if (!current || !entry || !belongsToScope(entry, current)) return false;
 
     set({ syncing: true, error: null });
     try {
       const attemptedAt = new Date().toISOString();
-      await markQueueSyncing(id);
+      if (!await markQueueSyncing(id)) return false;
       set({
         entries: get().entries.map((item) =>
           item.id === id
@@ -187,7 +211,12 @@ export const useSyncStore = create<SyncState>((set, get) => ({
         ),
       });
 
-      const sale = await createSale(entry.payload);
+      const active = scope();
+      if (!active || !belongsToScope(entry, active)) {
+        await markQueuePending(id, 'SESSION_CHANGED');
+        return false;
+      }
+      const sale = await submitQueuedSale(entry);
       await removeQueueEntry(id);
       set({
         lastInvoice: sale.invoice_number,
@@ -196,13 +225,15 @@ export const useSyncStore = create<SyncState>((set, get) => ({
       return true;
     } catch (cause) {
       const apiError = toApiError(cause);
-      const nextStatus = apiError.code === 'UNAVAILABLE' ? 'pending' : 'failed';
+      const interrupted = apiError.code === 'UNAVAILABLE' && entry.error === 'SYNC_INTERRUPTED';
+      const nextStatus = apiError.code === 'UNAVAILABLE' && !interrupted ? 'pending' : 'failed';
+      const message = interrupted ? 'SYNC_INTERRUPTED' : apiError.message || apiError.code;
 
       try {
         if (nextStatus === 'pending') {
-          await markQueuePending(id, apiError.message);
+          await markQueuePending(id, message);
         } else {
-          await markQueueFailed(id, apiError.message || apiError.code);
+          await markQueueFailed(id, message);
         }
       } catch {
         await markQueueFailed(id, 'SYNC_INTERRUPTED').catch(() => undefined);
@@ -215,7 +246,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
             ? {
                 ...item,
                 status: nextStatus,
-                error: apiError.message || apiError.code,
+                error: message,
                 last_attempt_at: new Date().toISOString(),
               }
             : item,
@@ -229,8 +260,10 @@ export const useSyncStore = create<SyncState>((set, get) => ({
   },
 
   remove: async (id) => {
+    const current = scope();
+    if (get().syncing || !current || !get().entries.some((entry) => entry.id === id && belongsToScope(entry, current))) return;
     try {
-      await removeQueueEntry(id);
+      await removeQueueEntry(id, false);
     } catch (cause) {
       set({ error: toApiError(cause) });
       return;

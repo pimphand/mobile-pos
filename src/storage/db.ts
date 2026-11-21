@@ -129,26 +129,26 @@ function mapRow(row: QueueRow): OfflineSaleRecord {
   };
 }
 
-export async function queueCount(storeId: string, userId: string): Promise<number> {
+export async function hasUnresolvedCheckout(storeId: string, userId: string): Promise<boolean> {
   const db = await getDatabase();
-  const row = await db.getFirstAsync<{ count: number }>(
-    'SELECT COUNT(*) AS count FROM sale_queue WHERE store_id = ? AND user_id = ?',
+  return !!(await db.getFirstAsync(
+    `SELECT 1 FROM sale_queue
+     WHERE store_id = ? AND user_id = ?
+       AND ((status = 'syncing' AND attempts = 0) OR (status = 'failed' AND last_error = 'SYNC_INTERRUPTED'))
+     LIMIT 1`,
     storeId,
     userId,
-  );
-  return row?.count ?? 0;
+  ));
 }
 
 export async function enqueueSaleRecord(record: OfflineSaleRecord): Promise<void> {
   const db = await getDatabase();
-  const count = await queueCount(record.store_id, record.user_id);
-  if (count >= OFFLINE_QUEUE_LIMIT) throw new Error('QUEUE_LIMIT');
-
-  await db.runAsync(
+  const result = await db.runAsync(
     `INSERT INTO sale_queue
       (local_id, store_id, user_id, created_at, payload, items_json, totals_json,
        total, customer_name, payment_method, tax_rate, status, attempts)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0)`,
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0
+     WHERE (SELECT COUNT(*) FROM sale_queue WHERE store_id = ? AND user_id = ?) < ?`,
     record.id,
     record.store_id,
     record.user_id,
@@ -160,7 +160,12 @@ export async function enqueueSaleRecord(record: OfflineSaleRecord): Promise<void
     record.customer_name,
     record.payment_method,
     record.tax_rate,
+    record.status,
+    record.store_id,
+    record.user_id,
+    OFFLINE_QUEUE_LIMIT,
   );
+  if (result.changes === 0) throw new Error('QUEUE_LIMIT');
 }
 
 export async function listQueue(
@@ -178,15 +183,16 @@ export async function listQueue(
   return rows.map(mapRow);
 }
 
-export async function markQueueSyncing(localId: string): Promise<void> {
+export async function markQueueSyncing(localId: string): Promise<boolean> {
   const db = await getDatabase();
-  await db.runAsync(
+  const result = await db.runAsync(
     `UPDATE sale_queue
      SET status = 'syncing', attempts = attempts + 1, last_error = NULL, last_attempt_at = ?
-     WHERE local_id = ?`,
+     WHERE local_id = ? AND status <> 'syncing'`,
     new Date().toISOString(),
     localId,
   );
+  return result.changes > 0;
 }
 
 export async function markQueueFailed(localId: string, error: string): Promise<void> {
@@ -213,9 +219,13 @@ export async function markQueuePending(localId: string, error: string): Promise<
   );
 }
 
-export async function removeQueueEntry(localId: string): Promise<void> {
+export async function removeQueueEntry(localId: string, includeSyncing = true): Promise<void> {
   const db = await getDatabase();
-  await db.runAsync('DELETE FROM sale_queue WHERE local_id = ?', localId);
+  await db.runAsync(
+    `DELETE FROM sale_queue WHERE local_id = ? AND (? OR status <> 'syncing')`,
+    localId,
+    includeSyncing ? 1 : 0,
+  );
 }
 
 export async function saveCacheValue(

@@ -27,10 +27,12 @@ test('invoice offline memakai 8 karakter local id', () => {
   expect(isOfflineInvoice('INV-20261115-abc')).toBe(false);
 });
 
-test('payload replay mencatat local id di notes', () => {
-  const payload = buildOfflinePayload(basePayload, 'local-1');
+test('payload replay memakai ID checkout dan shift yang sama', () => {
+  const payload = buildOfflinePayload({ ...basePayload, shift_id: 'shift-1', checkout_id: 'local-1' }, 'local-1');
 
   expect(payload.notes).toBe(offlineNote('local-1'));
+  expect(payload.checkout_id).toBe('local-1');
+  expect(payload.shift_id).toBe('shift-1');
   expect(payload.amount_paid).toBe(22_200);
   expect(payload.items).toEqual(basePayload.items);
 });

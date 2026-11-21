@@ -120,58 +120,65 @@ export default function SyncScreen() {
         <EmptyState title={t('sync.emptyTitle')} body={t('sync.emptyBody')} />
       ) : null}
 
-      {entries.map((entry) => (
-        <Card key={entry.id}>
-          <CardContent>
-            <View className="flex-row items-start justify-between gap-2">
-              <View className="flex-1 gap-0.5">
-                <Text className="font-medium">{entry.id.slice(0, 8).toUpperCase()}</Text>
-                <Text variant="muted">{formatShortDateTime(entry.created_at, locale)}</Text>
+      {entries.map((entry) => {
+        const missingCheckout = !entry.payload.shift_id || !entry.payload.checkout_id;
+        return (
+          <Card key={entry.id}>
+            <CardContent>
+              <View className="flex-row items-start justify-between gap-2">
+                <View className="flex-1 gap-0.5">
+                  <Text className="font-medium">{entry.id.slice(0, 8).toUpperCase()}</Text>
+                  <Text variant="muted">{formatShortDateTime(entry.created_at, locale)}</Text>
+                </View>
+                <Badge variant={statusVariant(entry.status)}>
+                  {entry.status === 'failed'
+                    ? t('sync.status.failed')
+                    : entry.status === 'syncing'
+                      ? t('sync.status.syncing')
+                      : t('sync.status.pending')}
+                </Badge>
               </View>
-              <Badge variant={statusVariant(entry.status)}>
-                {entry.status === 'failed'
-                  ? t('sync.status.failed')
-                  : entry.status === 'syncing'
-                    ? t('sync.status.syncing')
-                    : t('sync.status.pending')}
-              </Badge>
-            </View>
 
-            <View className="flex-row justify-between gap-2">
-              <Text variant="muted" numberOfLines={1} className="shrink">
-                {entry.customer_name || t('sales.walkIn')}
-              </Text>
-              <Text className="font-semibold">{formatIDR(entry.totals.total)}</Text>
-            </View>
+              <View className="flex-row justify-between gap-2">
+                <Text variant="muted" numberOfLines={1} className="shrink">
+                  {entry.customer_name || t('sales.walkIn')}
+                </Text>
+                <Text className="font-semibold">{formatIDR(entry.totals.total)}</Text>
+              </View>
 
-            {entry.error ? (
-              <Text className="text-sm text-destructive" numberOfLines={1}>
-                {entry.error === 'SYNC_INTERRUPTED' ? t('sync.interrupted') : entry.error}
-              </Text>
-            ) : null}
+              {missingCheckout || entry.error ? (
+                <Text className="text-sm text-destructive">
+                  {missingCheckout
+                    ? t('sync.shiftUnknown')
+                    : entry.error === 'SYNC_INTERRUPTED'
+                      ? t('sync.interrupted')
+                      : entry.error}
+                </Text>
+              ) : null}
 
-            <View className="flex-row gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                className="flex-1"
-                disabled={syncing || offline}
-                onPress={() => void runRetry(entry.id)}
-              >
-                {t('sync.retry')}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={syncing}
-                onPress={() => setDeleteTarget(entry)}
-              >
-                {t('sync.delete')}
-              </Button>
-            </View>
-          </CardContent>
-        </Card>
-      ))}
+              <View className="flex-row gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="flex-1"
+                  disabled={syncing || offline || missingCheckout}
+                  onPress={() => void runRetry(entry.id)}
+                >
+                  {t('sync.retry')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={syncing}
+                  onPress={() => setDeleteTarget(entry)}
+                >
+                  {t('sync.delete')}
+                </Button>
+              </View>
+            </CardContent>
+          </Card>
+        );
+      })}
 
       <AlertDialog
         open={deleteTarget !== null}

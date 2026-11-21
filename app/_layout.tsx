@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Text } from '@/components/ui/text';
 import { I18nProvider } from '@/i18n';
 import { useAuthStore } from '@/stores/auth';
+import { usePrinterStore } from '@/stores/printer';
 
 SplashScreen.preventAutoHideAsync().catch(() => {
   // Splash mungkin sudah disembunyikan; abaikan.
@@ -64,6 +65,10 @@ function AuthGate({ children }: { children: ReactNode }) {
 
 export default function RootLayout() {
   const scheme = useColorScheme();
+
+  useEffect(() => {
+    void usePrinterStore.getState().load();
+  }, []);
 
   return (
     <SafeAreaProvider>

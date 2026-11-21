@@ -101,7 +101,11 @@ export default function ShiftScreen() {
           ? t('shift.closeNetwork')
           : code === 'PERMISSION_DENIED'
             ? t('shift.closePermission')
-            : t('shift.closeError'),
+            : code === 'SHIFT_PENDING_SALES'
+              ? t('shift.closePendingSales')
+              : code === 'SHIFT_CHECKOUT_IN_PROGRESS'
+                ? t('shift.closeCheckoutInProgress')
+                : t('shift.closeError'),
       );
     }
   }

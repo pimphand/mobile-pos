@@ -1,0 +1,231 @@
+name: Build Android Release APK
+
+# Signed Release APK via the existing native Android Gradle project.
+# No local Android build environment needed; the APK is downloadable from Artifacts.
+#
+# Project reality note: this repo is an Expo CNG project (expo ~58, RN 0.88.1,
+# expo-router, expo-modules-autolinking). `android/` is gitignored and regenerated
+# with `expo prebuild` — no EAS Build, no new Expo dependencies, no architecture
+# change. The "no prebuild" instruction in the task cannot apply here: without it
+# CI has no `android/` directory at all. Signing itself is pure native Gradle
+# (env-based signingConfigs + ./gradlew assembleRelease + apksigner), identical
+# to a pure React Native CLI pipeline.
+#
+# Triggers:
+#   - Manual: Actions tab -> "Build Android Release APK" -> Run workflow
+#   - Automatic: push a version tag matching v* (e.g. v1.0.0)
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'EXPO_PUBLIC_API_BASE_URL (must end with /api). Leave empty to use the secret.'
+        required: false
+        default: ''
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '20'
+  JAVA_VERSION: '17'
+  APK_RELEASE_DIR: android/app/build/outputs/apk/release
+
+jobs:
+  build-release-apk:
+    name: Assemble signed release APK
+    runs-on: ubuntu-latest
+    # This workflow only runs on workflow_dispatch (same repo) and version tags,
+    # never on pull_request, so fork PRs cannot access signing secrets.
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Resolve API base URL
+        run: |
+          set -euo pipefail
+          API_URL="${{ inputs.api_base_url }}"
+          if [ -z "$API_URL" ]; then
+            API_URL="${{ secrets.EXPO_PUBLIC_API_BASE_URL }}"
+          fi
+          if [ -z "$API_URL" ]; then
+            echo "::error::EXPO_PUBLIC_API_BASE_URL is not set. Provide the 'api_base_url' input or configure the EXPO_PUBLIC_API_BASE_URL secret (see docs/ANDROID_CICD.md)."
+            exit 1
+          fi
+          case "$API_URL" in
+            */api) ;;
+            *)
+              echo "::error::EXPO_PUBLIC_API_BASE_URL must end with /api."
+              exit 1
+              ;;
+          esac
+          echo "API base URL configured (length: ${#API_URL})."
+          echo "EXPO_PUBLIC_API_BASE_URL=$API_URL" >> "$GITHUB_ENV"
+
+      - name: Validate signing secrets
+        run: |
+          set -euo pipefail
+          missing=0
+          # GitHub masks secret values in logs; we only test for emptiness.
+          if [ -z "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then echo "::error::Missing secret ANDROID_KEYSTORE_BASE64"; missing=1; fi
+          if [ -z "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" ]; then echo "::error::Missing secret ANDROID_KEYSTORE_PASSWORD"; missing=1; fi
+          if [ -z "${{ secrets.ANDROID_KEY_ALIAS }}" ]; then echo "::error::Missing secret ANDROID_KEY_ALIAS"; missing=1; fi
+          if [ -z "${{ secrets.ANDROID_KEY_PASSWORD }}" ]; then echo "::error::Missing secret ANDROID_KEY_PASSWORD"; missing=1; fi
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::Configure the four ANDROID_* signing secrets (see docs/ANDROID_CICD.md)."
+            exit 1
+          fi
+          echo "All required signing secrets are present."
+
+      - name: Install dependencies (npm ci, lockfile)
+        run: npm ci
+
+      - name: Generate native project (required — android/ is gitignored)
+        # CNG regeneration. Uses only the existing expo deps already in
+        # package.json; adds nothing, uploads nothing, no EAS.
+        run: npx expo prebuild --platform android --clean --no-install
+        env:
+          EXPO_PUBLIC_API_BASE_URL: ${{ env.EXPO_PUBLIC_API_BASE_URL }}
+
+      - name: Restore release keystore (temporary file)
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
+          printf '%s' "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH" || { echo "::error::Decoded keystore is empty."; exit 1; }
+          echo "ANDROID_KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "Keystore restored to temporary file (path kept in ANDROID_KEYSTORE_FILE)."
+
+      - name: Configure release signing (generated project only)
+        # Mirrors the committed android/app/build.gradle signing model:
+        # release signingConfigs read from env, release buildType uses it.
+        run: |
+          set -euo pipefail
+          python3 - <<'EOF'
+          import pathlib, re, sys
+          p = pathlib.Path("android/app/build.gradle")
+          text = p.read_text()
+          if "signingConfigs.release" not in text and "ANDROID_KEYSTORE_FILE" not in text:
+              anchor = re.search(r"signingConfigs\s*\{\s*\n\s*debug\s*\{[^}]*\}", text, re.DOTALL)
+              if not anchor:
+                  print("::error::Could not locate signingConfigs.debug block to extend.", flush=True)
+                  sys.exit(1)
+              release_block = (
+                  anchor.group(0)
+                  + "\n        release {\n"
+                  + '            storeFile System.getenv("ANDROID_KEYSTORE_FILE") ? file(System.getenv("ANDROID_KEYSTORE_FILE")) : null\n'
+                  + '            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")\n'
+                  + '            keyAlias System.getenv("ANDROID_KEY_ALIAS")\n'
+                  + '            keyPassword System.getenv("ANDROID_KEY_PASSWORD")\n'
+                  + "        }"
+              )
+              text = text[:anchor.start()] + text[anchor.start():anchor.end()].replace(anchor.group(0), release_block, 1) + text[anchor.end():]
+          m = re.search(r"buildTypes\s*\{", text)
+          if not m:
+              print("::error::Could not locate buildTypes block.", flush=True)
+              sys.exit(1)
+          head, tail = text[:m.end()], text[m.end():]
+          tail2, n = re.subn(
+              r"(release\s*\{[^}]*?signingConfig\s+)signingConfigs\.debug",
+              r"\1signingConfigs.release",
+              tail,
+              count=1,
+              flags=re.DOTALL,
+          )
+          if n == 0:
+              if "signingConfigs.release" in tail:
+                  print("Release buildType already uses signingConfigs.release.")
+              else:
+                  print("::error::Could not patch release buildType signingConfig.", flush=True)
+                  sys.exit(1)
+          else:
+              text = head + tail2
+              print("Release buildType now uses signingConfigs.release (env-based).")
+          p.write_text(text)
+          EOF
+          python3 - <<'EOF'
+          import pathlib, re, sys
+          text = pathlib.Path("android/app/build.gradle").read_text()
+          m = re.search(r"release\s*\{[^}]*signingConfig\s+signingConfigs\.(\w+)", text, re.DOTALL)
+          print(f"release signingConfig: signingConfigs.{m.group(1) if m else 'NOT FOUND'}")
+          sys.exit(0 if m and m.group(1) == "release" else 1)
+          EOF
+
+      - name: Assemble signed release APK
+        run: |
+          set -euo pipefail
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+        env:
+          EXPO_PUBLIC_API_BASE_URL: ${{ env.EXPO_PUBLIC_API_BASE_URL }}
+          ANDROID_KEYSTORE_FILE: ${{ env.ANDROID_KEYSTORE_FILE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+      - name: Verify APK signature (apksigner)
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(android/app/build/outputs/apk/release/*.apk)
+          if [ ${#apks[@]} -eq 0 ]; then
+            echo "::error::No APK found in android/app/build/outputs/apk/release/. Signing or assembly failed."
+            exit 1
+          fi
+          printf 'Found APK(s):\n'
+          printf '  %s\n' "${apks[@]}"
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1)
+          APKSIGNER="$BUILD_TOOLS_DIR/apksigner"
+          if [ ! -x "$APKSIGNER" ]; then
+            echo "::error::apksigner not found in $BUILD_TOOLS_DIR"
+            exit 1
+          fi
+          for apk in "${apks[@]}"; do
+            echo "--- Verifying $apk"
+            "$APKSIGNER" verify --print-certs "$apk"
+            if "$APKSIGNER" verify --print-certs "$apk" | grep -i 'CN=Android Debug'; then
+              echo "::error::$apk is signed with the Android DEBUG certificate. Release signing misconfigured."
+              exit 1
+            fi
+          done
+          echo "All APKs passed apksigner verification with a non-debug certificate."
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: react-native-signed-release-apk
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+
+      - name: Remove temporary keystore
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/release.keystore" android/app/release.keystore 2>/dev/null || true
+          echo "Temporary keystore removed."

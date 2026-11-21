@@ -93,7 +93,10 @@ function normalizeSaleEnvelope(data: Record<string, unknown>): Sale {
 }
 
 export async function createSale(input: CreateSaleRequest): Promise<Sale> {
-  const { data } = await http.post<Record<string, unknown>>('/v1/sales', input);
+  const { checkout_id, shift_id, ...body } = input;
+  const { data } = await http.post<Record<string, unknown>>('/v1/sales', body, {
+    headers: { 'Idempotency-Key': checkout_id, 'X-Cashier-Shift-Id': shift_id },
+  });
   const detail = normalizeDetail(data);
   return detail.sale;
 }

@@ -96,8 +96,12 @@ eas_build() {
   local profile=$1
   shift
   local url
-  url=$(require_api_base_url)
-  check_cloud_env "$url" "$profile"
+  if [[ ${1:-} == --local ]]; then
+    url=$(require_api_base_url)
+    check_cloud_env "$url" "$profile"
+  elif url=$(read_api_base_url) && [[ -n $url ]]; then
+    check_cloud_env "$url" "$profile"
+  fi
   printf '\nEAS build → profil %s\n' "$profile"
   exec $EAS build --platform android --profile "$profile" "$@"
 }

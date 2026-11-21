@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { closeShift, getCurrentShift, getShiftSummary, openShift } from '@/api/cashier';
 import { toApiError, type ApiError } from '@/api/errors';
 import { loadShiftSnapshot, saveShiftSnapshot } from '@/storage/cache';
+import { listQueue } from '@/storage/db';
 import type { CashierShift, ShiftSummary } from '@/types';
 import { useAuthStore } from './auth';
 
@@ -11,6 +12,7 @@ interface ShiftState {
   shift: CashierShift | null;
   status: ShiftStatus;
   saving: boolean;
+  checkoutInProgress: boolean;
   error: ApiError | null;
   /** Shift yang baru saja ditutup (sumber kas awal di layar). */
   closedShift: CashierShift | null;
@@ -25,6 +27,7 @@ export const useShiftStore = create<ShiftState>((set, get) => ({
   shift: null,
   status: 'idle',
   saving: false,
+  checkoutInProgress: false,
   error: null,
   closedShift: null,
   closedSummary: null,
@@ -96,11 +99,21 @@ export const useShiftStore = create<ShiftState>((set, get) => ({
     const current = get().shift;
     if (!current) throw new Error('Tidak ada shift yang bisa ditutup');
     if (get().saving) throw new Error('Shift sedang diproses');
+    if (get().checkoutInProgress) {
+      throw { code: 'SHIFT_CHECKOUT_IN_PROGRESS', message: 'Pembayaran sedang diproses' };
+    }
     set({ saving: true, error: null });
 
     try {
       const user = useAuthStore.getState().user;
       const storeId = user?.store_id;
+      if (!storeId || !user?.id || current.user_id !== user.id || current.store_id !== storeId) {
+        throw new Error('Shift tidak sesuai dengan sesi kasir');
+      }
+      const queued = await listQueue(storeId, user.id);
+      if (queued.some(({ payload }) => !payload.shift_id || payload.shift_id === current.id)) {
+        throw { code: 'SHIFT_PENDING_SALES', message: 'Ada transaksi offline yang belum selesai' };
+      }
       const closed = await closeShift(current.id, actualCash, closingCash ?? actualCash);
 
       // Simpan hasil tutup dulu agar layar langsung punya datanya.
