@@ -14,7 +14,7 @@ export const Input = forwardRef<ComponentRef<typeof TextInput>, InputProps>(func
     <TextInput
       ref={ref}
       className={cn(
-        'h-12 rounded-md border border-input bg-background px-3 text-base text-foreground',
+        'min-h-12 rounded-lg border border-input bg-card px-3 py-2 text-base text-foreground focus:border-ring',
         className,
       )}
       {...props}

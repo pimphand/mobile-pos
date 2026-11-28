@@ -141,11 +141,6 @@ export default function SalesScreen() {
         <PageHeader
           title={t('sales.title')}
           subtitle={t('sales.subtitle')}
-          right={
-            <Button size="sm" variant="outline" onPress={() => void loadSales(1, false)}>
-              {t('common.retry')}
-            </Button>
-          }
         />
 
         <View className="flex-row gap-3">
@@ -172,8 +167,9 @@ export default function SalesScreen() {
         <Input
           value={query}
           onChangeText={setQuery}
+          accessibilityLabel={t('sales.searchPlaceholder')}
           placeholder={t('sales.searchPlaceholder')}
-          className="h-10"
+          returnKeyType="search"
           autoCapitalize="none"
         />
 
@@ -207,9 +203,15 @@ export default function SalesScreen() {
         ) : null}
 
         {error && !denied ? (
-          <Text className="text-sm text-destructive">
-            {error.code === 'UNAVAILABLE' ? t('pay.errorNetwork') : t('sales.detailError')}
-          </Text>
+          <EmptyState
+            title={t('sales.detailError')}
+            body={error.code === 'UNAVAILABLE' ? t('pay.errorNetwork') : t('pay.errorGeneric')}
+            action={
+              <Button icon="refresh-cw" size="sm" variant="outline" disabled={loading} onPress={() => void loadSales(1, false)}>
+                {t('common.retry')}
+              </Button>
+            }
+          />
         ) : null}
 
         {denied ? (
@@ -223,7 +225,15 @@ export default function SalesScreen() {
         ) : null}
 
         {!loading && !error && filtered.length === 0 ? (
-          <EmptyState title={t('sales.emptyTitle')} body={t('sales.emptyFiltered')} />
+          <EmptyState
+            title={t('sales.emptyTitle')}
+            body={t('sales.emptyFiltered')}
+            action={query.trim() ? (
+              <Button icon="x" size="sm" variant="outline" onPress={() => setQuery('')}>
+                {t('common.clearSearch')}
+              </Button>
+            ) : undefined}
+          />
         ) : null}
 
         {filtered.map((sale) => (

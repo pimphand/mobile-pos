@@ -102,26 +102,27 @@ export function CartSheet({
                 <Text className="text-xs text-destructive">{t('pos.unavailable')}</Text>
               ) : null}
               <View className="flex-row items-center justify-between">
-                <Text variant="muted">
+                <Text variant="muted" className="shrink pr-2">
                   {formatIDR(line.unitPrice)}
                   {line.barcode ? ` · ${line.barcode}` : ''}
                 </Text>
                 <View className="flex-row items-center gap-2">
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={t('pos.decrease')}
+                    accessibilityLabel={`${t('pos.decrease')}: ${line.name}`}
                     onPress={() => decrement(line.key)}
-                    className="h-8 w-8 items-center justify-center rounded-md border border-border"
+                    className="min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-input active:bg-secondary"
                   >
                     <Text>−</Text>
                   </Pressable>
                   <Text className="min-w-6 text-center">{line.quantity}</Text>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={t('pos.increase')}
+                    accessibilityLabel={`${t('pos.increase')}: ${line.name}`}
+                    accessibilityState={{ disabled: line.unavailable || line.quantity >= line.stock }}
                     onPress={() => increment(line.key)}
                     disabled={line.unavailable || line.quantity >= line.stock}
-                    className="h-8 w-8 items-center justify-center rounded-md border border-border"
+                    className="min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-input active:bg-secondary disabled:opacity-50"
                   >
                     <Text>+</Text>
                   </Pressable>
@@ -135,7 +136,7 @@ export function CartSheet({
             onPress={onOpenCustomer}
             className="flex-row items-center justify-between rounded-md border border-border p-3"
           >
-            <View className="gap-0.5">
+            <View className="flex-1 gap-0.5 pr-2">
               <Text variant="muted">{t('pos.customer')}</Text>
               <Text>{customer?.name ?? t('customer.walkIn')}</Text>
             </View>
@@ -185,7 +186,6 @@ export function CartSheet({
               label={`${t('pos.tax')} (${taxRate}%)`}
               value={formatIDR(totals.taxAmount)}
             />
-            <TotalRow label={t('pos.total')} value={formatIDR(totals.total)} strong />
           </View>
 
           {blocked ? (
@@ -197,6 +197,7 @@ export function CartSheet({
 
           <View className="mt-1 flex-row gap-2">
             <Button
+              icon="pause-circle"
               variant="secondary"
               size="sm"
               className="flex-1"
@@ -206,6 +207,7 @@ export function CartSheet({
               {holding ? t('common.loading') : t('pos.hold')}
             </Button>
             <Button
+              icon="list"
               variant="outline"
               size="sm"
               className="flex-1"
@@ -217,14 +219,19 @@ export function CartSheet({
           </View>
         </ScrollView>
 
+        <View className="mt-2 border-t border-border pt-2">
+          <TotalRow label={t('pos.total')} value={formatIDR(totals.total)} strong />
+        </View>
         <Button
-          className="mt-3"
+          icon="arrow-right"
+          className="mt-2"
           disabled={checkoutDisabled}
           onPress={onCheckout}
         >
           {t('pos.checkout')}
         </Button>
         <Button
+          icon="trash-2"
           variant="ghost"
           size="sm"
           disabled={items.length === 0}

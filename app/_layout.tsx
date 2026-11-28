@@ -1,14 +1,16 @@
 import '../global.css';
 
-import { Stack } from 'expo-router';
+import { Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Image, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, Image, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Text } from '@/components/ui/text';
 import { I18nProvider } from '@/i18n';
 import { useAuthStore } from '@/stores/auth';
+import { usePreferences } from '@/stores/preferences';
+import { themes } from '@/theme';
 import { usePrinterStore } from '@/stores/printer';
 
 SplashScreen.preventAutoHideAsync().catch(() => {
@@ -17,15 +19,14 @@ SplashScreen.preventAutoHideAsync().catch(() => {
 
 function BrandedLoading() {
   return (
-    <View className="flex-1 items-center justify-center bg-white">
+    <View className="flex-1 items-center justify-center bg-background">
       <Image
         source={require('../assets/splash-icon.png')}
         className="h-28 w-28"
         resizeMode="contain"
         accessibilityLabel="POS Kasir"
       />
-      <Text className="mt-4 text-xl font-bold text-neutral-900">POS Kasir</Text>
-      <Text className="mt-1 text-sm text-neutral-500">Point of Sale</Text>
+      <Text className="mt-4 text-xl font-bold text-foreground">POS Kasir</Text>
       <ActivityIndicator className="mt-6" />
     </View>
   );
@@ -64,7 +65,7 @@ function AuthGate({ children }: { children: ReactNode }) {
 }
 
 export default function RootLayout() {
-  const scheme = useColorScheme();
+  const theme = usePreferences((state) => themes[state.theme]);
 
   useEffect(() => {
     void usePrinterStore.getState().load();
@@ -73,12 +74,14 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <I18nProvider>
-        <AuthGate>
-          <View className="flex-1 bg-background">
-            <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-            <Stack screenOptions={{ headerShown: false }} />
+        <ThemeProvider value={theme.navigation}>
+          <View className="flex-1" style={[theme.style, { backgroundColor: theme.navigation.colors.background }]}>
+            <StatusBar style={theme.navigation.dark ? 'light' : 'dark'} />
+            <AuthGate>
+              <Stack screenOptions={{ headerShown: false }} />
+            </AuthGate>
           </View>
-        </AuthGate>
+        </ThemeProvider>
       </I18nProvider>
     </SafeAreaProvider>
   );

@@ -11,7 +11,7 @@ import { useSyncStore } from '@/stores/sync';
 
 /** Guard sesi. Guard shift ditambahkan pada F3. */
 export default function AppTabsLayout() {
-  const { isExpanded } = useBreakpoint();
+  const { useSideLayout } = useBreakpoint();
   const { t } = useI18n();
   const status = useAuthStore((state) => state.status);
   const loadQueue = useSyncStore((state) => state.load);
@@ -80,7 +80,7 @@ export default function AppTabsLayout() {
       tabBar={(props) => <AdaptiveTabBar {...props} />}
       screenOptions={{
         headerShown: false,
-        tabBarPosition: isExpanded ? 'left' : 'bottom',
+        tabBarPosition: useSideLayout ? 'left' : 'bottom',
       }}
     >
       <Tabs.Screen name="pos" options={{ title: t('nav.pos') }} />

@@ -98,6 +98,30 @@ jobs:
         working-directory: android
         run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
 
+      - name: Verify printer native libraries are in the APK
+        run: |
+          set -euo pipefail
+          apk="$APK_RELEASE_DIR/app-release.apk"
+          if [[ ! -f "$apk" ]]; then
+            apk="$APK_RELEASE_DIR/app-release-unsigned.apk"
+          fi
+          if [[ ! -s "$apk" ]]; then
+            echo "::error::No release APK was produced for printer verification."
+            exit 1
+          fi
+
+          entries=$(unzip -Z1 "$apk")
+          for abi in arm64-v8a armeabi-v7a; do
+            for library in libMunimBluetooth.so libNitroModules.so; do
+              entry="lib/$abi/$library"
+              if ! grep -Fxq "$entry" <<< "$entries"; then
+                echo "::error::Release APK is missing $entry; Bluetooth Classic printing will not work on this ABI."
+                exit 1
+              fi
+            done
+          done
+          echo "Bluetooth Classic printer libraries are present for both Android ARM ABIs."
+
       - name: Sign and verify release APK
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

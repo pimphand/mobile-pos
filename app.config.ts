@@ -52,7 +52,9 @@ const config: ExpoConfig = {
         android: {
           enableMinifyInReleaseBuilds: true,
           enableShrinkResourcesInReleaseBuilds: true,
-          buildArchs: ['arm64-v8a'],
+          // Include 32-bit Android POS devices as well as modern 64-bit phones.
+          // Both ABIs must ship the Bluetooth Classic Nitro native libraries.
+          buildArchs: ['arm64-v8a', 'armeabi-v7a'],
           gifEnabled: false,
           webpEnabled: false,
         },

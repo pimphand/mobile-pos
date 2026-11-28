@@ -1,6 +1,8 @@
 import type { TranslationKey } from './id';
 
 export const en: Record<TranslationKey, string> = {
+  'common.close': 'Close',
+  'common.clearSearch': 'Clear search',
   'common.cancel': 'Cancel',
   'common.retry': 'Try again',
   'common.version': 'Version',
@@ -12,6 +14,8 @@ export const en: Record<TranslationKey, string> = {
   'nav.sales': 'History',
   'nav.sync': 'Sync',
   'nav.settings': 'Settings',
+  'nav.closeSidebar': 'Close sidebar',
+  'nav.openSidebar': 'Open sidebar',
 
   'pos.title': 'Cashier',
   'pos.subtitle': 'Cash transactions at the counter',
@@ -252,8 +256,15 @@ export const en: Record<TranslationKey, string> = {
 
   'settings.title': 'Settings',
   'settings.language': 'Language',
-  'settings.languageId': 'Indonesia',
+  'settings.languageId': 'Bahasa Indonesia',
   'settings.languageEn': 'English',
+  'settings.theme': 'Theme',
+  'settings.theme.teal': 'Teal',
+  'settings.theme.ocean': 'Ocean Blue',
+  'settings.theme.sand': 'Warm Sand',
+  'settings.theme.midnight': 'Midnight',
+  'settings.theme.lavender': 'Lavender',
+  'settings.theme.forest': 'Dark Forest',
   'settings.account': 'Account',
   'settings.role': 'Role',
   'settings.logout': 'Sign out',
@@ -275,7 +286,7 @@ export const en: Record<TranslationKey, string> = {
   'printer.test': 'Test print',
   'printer.testSuccess': 'Test receipt sent to the printer.',
   'printer.noDevice': 'Select a printer in Settings.',
-  'printer.unsupported': 'Bluetooth Classic printing requires a compatible Android build.',
+  'printer.unsupported': 'This feature requires the latest Android APK with printer support. Install the APK from GitHub Actions, not Expo Go or an OTA update.',
   'printer.permission': 'Allow nearby device access to connect to the printer.',
   'printer.bluetoothOff': 'Turn on Bluetooth to use the printer.',
   'printer.error': 'Could not connect or print. Check the printer and try again.',

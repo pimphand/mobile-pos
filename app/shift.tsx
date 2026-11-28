@@ -132,7 +132,7 @@ export default function ShiftScreen() {
         subtitle={t('shift.subtitle')}
         right={
           <Link href="/pos" asChild>
-            <Button variant="outline" size="sm">
+            <Button icon="arrow-left" variant="outline" size="sm">
               {t('common.back')}
             </Button>
           </Link>
@@ -153,9 +153,9 @@ export default function ShiftScreen() {
             <InfoRow label={t('shift.openingLabel')} value={formatIDR(shift.opening_cash)} />
             <InfoRow label={t('shift.openedAt')} value={openedAt} />
             <Link href="/pos" asChild>
-              <Button>{t('shift.backToPos')}</Button>
+              <Button icon="arrow-left">{t('shift.backToPos')}</Button>
             </Link>
-            <Button variant="destructive" disabled={saving} onPress={() => void openCloseDialog()}>
+            <Button icon="lock" variant="destructive" disabled={saving} onPress={() => void openCloseDialog()}>
               {t('shift.closeAction')}
             </Button>
           </CardContent>
@@ -206,6 +206,7 @@ export default function ShiftScreen() {
             ) : null}
             <Text variant="label">{t('shift.openingCash')}</Text>
             <Input
+              accessibilityLabel={t('shift.openingCash')}
               value={formatDigitsGrouped(openingCash)}
               onChangeText={(value) => setOpeningCash(value.replace(/[^0-9]/g, ''))}
               keyboardType="number-pad"
@@ -215,9 +216,9 @@ export default function ShiftScreen() {
               <Text className="text-sm text-destructive">{t('shift.invalidAmount')}</Text>
             ) : null}
             {errorMessage ? (
-              <Text className="text-sm text-destructive">{errorMessage}</Text>
+              <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="text-sm text-destructive">{errorMessage}</Text>
             ) : null}
-            <Button disabled={saving} onPress={() => void submit()}>
+            <Button icon="unlock" disabled={saving} onPress={() => void submit()}>
               {saving ? t('common.loading') : t('shift.openAction')}
             </Button>
           </CardContent>
@@ -245,6 +246,7 @@ export default function ShiftScreen() {
               {t('common.cancel')}
             </Button>
             <Button
+              icon="lock"
               variant="destructive"
               size="sm"
               disabled={saving}
@@ -255,9 +257,10 @@ export default function ShiftScreen() {
           </>
         }
       >
-        <ScrollView style={{ maxHeight: 420 }} contentContainerClassName="gap-2">
+        <ScrollView style={{ maxHeight: 420 }} contentContainerClassName="gap-2" keyboardShouldPersistTaps="handled">
           <Text variant="label">{t('shift.actualCash')}</Text>
           <Input
+            accessibilityLabel={t('shift.actualCash')}
             value={formatDigitsGrouped(actualCash)}
             onChangeText={(value) => setActualCash(value.replace(/[^0-9]/g, ''))}
             keyboardType="number-pad"

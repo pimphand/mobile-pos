@@ -1,7 +1,8 @@
 import { randomUUID } from 'expo-crypto';
 import { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { Button } from '@/components/ui/button';
+import { InfoRow } from '@/components/layout/screen';
 import { Input } from '@/components/ui/input';
 import { Sheet } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
@@ -279,22 +280,22 @@ export function PaymentSheet({
         if (!useShiftStore.getState().checkoutInProgress) handleOpenChange(next);
       }}
       title={t('pay.title')}
+      dismissDisabled={submitting}
     >
-      <View className="gap-3">
-        <View className="flex-row items-center justify-between">
+      <ScrollView contentContainerClassName="gap-3 pb-2" keyboardShouldPersistTaps="handled">
+        <View className="flex-row flex-wrap items-center justify-between gap-2 rounded-lg bg-secondary p-3">
           <Text variant="muted">{t('pay.total')}</Text>
-          <Text className="text-xl font-semibold">{formatIDR(totals.total)}</Text>
+          <Text className="text-2xl font-semibold tabular-nums">{formatIDR(totals.total)}</Text>
         </View>
         <Text variant="muted">{t('pay.methodCash')}</Text>
 
-        <View className="flex-row items-center justify-between">
-          <Text variant="muted">{t('pay.customer')}</Text>
-          <Text className="text-sm">{customer?.name ?? t('pay.walkIn')}</Text>
-        </View>
+        <InfoRow label={t('pay.customer')} value={customer?.name ?? t('pay.walkIn')} />
 
         <View className="gap-1">
           <Text variant="label">{t('pay.received')}</Text>
           <Input
+            accessibilityLabel={t('pay.received')}
+            editable={!submitting}
             value={receivedText}
             onChangeText={(value) =>
               setDraft({ total: totals.total, text: value.replace(/[^0-9]/g, '') })
@@ -307,16 +308,16 @@ export function PaymentSheet({
 
         <View className="flex-row flex-wrap gap-2">
           {suggestions.map((value) => (
-            <Pressable
+            <Button
               key={value}
-              accessibilityRole="button"
+              size="sm"
+              variant={value === received ? 'secondary' : 'outline'}
+              accessibilityState={{ selected: value === received, disabled: submitting }}
+              disabled={submitting}
               onPress={() => setDraft({ total: totals.total, text: String(value) })}
-              className="rounded-md border border-border px-3 py-1.5"
             >
-              <Text className="text-sm">
-                {value === totals.total ? t('pay.exact') : formatIDR(value)}
-              </Text>
-            </Pressable>
+              {value === totals.total ? t('pay.exact') : formatIDR(value)}
+            </Button>
           ))}
         </View>
 
@@ -336,12 +337,12 @@ export function PaymentSheet({
         {offlineError ? (
           <Text className="text-sm text-destructive">{offlineError}</Text>
         ) : null}
-        {errorMessage ? <Text className="text-sm text-destructive">{errorMessage}</Text> : null}
+        {errorMessage ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="text-sm text-destructive">{errorMessage}</Text> : null}
 
-        <Button disabled={!canSubmit} onPress={() => void submit()}>
-          {submitting ? t('pay.processing') : t('pay.action')}
-        </Button>
-      </View>
+      </ScrollView>
+      <Button icon="check-circle" className="mt-2" disabled={!canSubmit} onPress={() => void submit()}>
+        {submitting ? t('pay.processing') : t('pay.action')}
+      </Button>
     </Sheet>
   );
 }

@@ -119,6 +119,7 @@ export function PrinterSettings() {
               {t(deviceId ? 'printer.change' : 'printer.add')}
             </Button>
             <Button
+              icon="printer"
               disabled={!deviceId || printing || saving}
               onPress={async () => {
                 setNotice(null);
@@ -177,10 +178,10 @@ export function PrinterSettings() {
           ) : !pickerError ? (
             <Text variant="muted">{t('printer.noPairedDevices')}</Text>
           ) : null}
-          <Button variant="outline" disabled={loading || saving} onPress={() => void openBluetoothSettings()}>
+          <Button icon="bluetooth" variant="outline" disabled={loading || saving} onPress={() => void openBluetoothSettings()}>
             {t('printer.openBluetoothSettings')}
           </Button>
-          <Button variant="ghost" disabled={loading || saving} onPress={() => void loadPrinters()}>
+          <Button icon="refresh-cw" variant="ghost" disabled={loading || saving} onPress={() => void loadPrinters()}>
             {t('printer.refresh')}
           </Button>
         </View>

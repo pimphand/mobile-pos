@@ -35,7 +35,7 @@ function ProductCardImpl({
   useEffect(() => {
     if (!added) return;
     Animated.sequence([
-      Animated.spring(scale, { toValue: 1.25, useNativeDriver: true, ...SPRING }),
+      Animated.spring(scale, { toValue: 1.04, useNativeDriver: true, ...SPRING }),
       Animated.spring(scale, { toValue: 1, useNativeDriver: true, ...SPRING }),
     ]).start();
   }, [added, scale]);
@@ -44,7 +44,7 @@ function ProductCardImpl({
     <Animated.View style={{ width, transform: [{ scale }] }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={product.name}
+        accessibilityState={{ disabled }}
         disabled={disabled}
         onPress={() => onPress(product)}
         onPressIn={() => {
@@ -56,7 +56,7 @@ function ProductCardImpl({
         }}
         className={cn(
           'w-full gap-1 rounded-xl border border-border bg-card p-3',
-          disabled && 'opacity-50',
+          disabled && 'bg-muted',
         )}
       >
       <Text numberOfLines={2} className="text-sm font-medium">
@@ -67,7 +67,7 @@ function ProductCardImpl({
           {product.category_name}
         </Text>
       ) : null}
-      <Text className="text-sm font-semibold">{formatIDR(price)}</Text>
+      <Text className="text-base font-semibold tabular-nums">{formatIDR(price)}</Text>
       <View className="mt-1">
         <Badge variant={disabled ? 'destructive' : 'secondary'}>
           {disabled ? t('pos.outOfStock') : t('pos.stock', { count: stock })}

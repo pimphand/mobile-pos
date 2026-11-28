@@ -168,7 +168,10 @@ export default function SaleDetailScreen() {
         title={t('sales.detailTitle')}
         subtitle={sale?.invoice_number}
         right={
-          <Button variant="outline" size="sm" onPress={() => router.back()}>
+          <Button icon="arrow-left" variant="outline" size="sm" onPress={() => {
+            if (router.canGoBack()) router.back();
+            else router.replace('/sales');
+          }}>
             {t('common.back')}
           </Button>
         }
@@ -192,7 +195,7 @@ export default function SaleDetailScreen() {
           }
           action={
             denied ? undefined : (
-              <Button size="sm" onPress={() => void load()}>
+              <Button icon="refresh-cw" size="sm" onPress={() => void load()}>
                 {t('common.retry')}
               </Button>
             )
@@ -330,6 +333,7 @@ export default function SaleDetailScreen() {
             <View className="flex-row gap-2">
               {canRefund ? (
                 <Button
+                  icon="corner-up-left"
                   variant="destructive"
                   size="sm"
                   className="flex-1"
@@ -341,6 +345,7 @@ export default function SaleDetailScreen() {
               ) : null}
               {canCancel ? (
                 <Button
+                  icon="x-circle"
                   variant="outline"
                   size="sm"
                   className="flex-1"
@@ -355,6 +360,7 @@ export default function SaleDetailScreen() {
 
           {sale?.status === 'PAID' ? (
             <Button
+              icon="printer"
               variant="outline"
               size="sm"
               className="flex-1"

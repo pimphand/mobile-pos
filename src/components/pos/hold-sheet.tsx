@@ -84,16 +84,17 @@ export function HoldSheet({ open, onOpenChange }: HoldSheetProps) {
         <Text variant="muted">{t('hold.description')}</Text>
 
         {notice ? <Text className="text-sm">{notice}</Text> : null}
-        {error ? <Text className="text-sm text-destructive">{error}</Text> : null}
+        {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="text-sm text-destructive">{error}</Text> : null}
 
         {mode === 'replace' && target ? (
           <View className="gap-2 rounded-lg border border-border p-3">
             <Text className="font-medium">{t('hold.replaceTitle')}</Text>
             <Text variant="muted">{t('hold.replaceBody', { count: itemCount })}</Text>
-            <Button size="sm" disabled={busy} onPress={() => void holdAndRestore()}>
+            <Button icon="repeat" size="sm" disabled={busy} onPress={() => void holdAndRestore()}>
               {t('hold.holdAndRestore')}
             </Button>
             <Button
+              icon="repeat"
               size="sm"
               variant="destructive"
               disabled={busy}
@@ -206,7 +207,7 @@ export function HoldSheet({ open, onOpenChange }: HoldSheetProps) {
           </ScrollView>
         )}
 
-        <Button variant="outline" size="sm" onPress={() => handleOpenChange(false)}>
+        <Button icon="x" variant="outline" size="sm" onPress={() => handleOpenChange(false)}>
           {t('hold.close')}
         </Button>
       </View>

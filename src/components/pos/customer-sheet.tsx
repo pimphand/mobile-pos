@@ -92,11 +92,12 @@ export function CustomerSheet({ open, onOpenChange }: CustomerSheetProps) {
             onChangeText={setQuery}
             onSubmitEditing={() => void search()}
             returnKeyType="search"
+            accessibilityLabel={t('customer.searchPlaceholder')}
             placeholder={t('customer.searchPlaceholder')}
-            className="h-10 flex-1"
+            className="min-w-0 flex-1"
             autoCapitalize="none"
           />
-          <Button size="sm" variant="secondary" disabled={searching} onPress={() => void search()}>
+          <Button icon="search" size="sm" variant="secondary" disabled={searching} onPress={() => void search()}>
             {searching ? t('common.loading') : t('customer.search')}
           </Button>
         </View>
@@ -130,18 +131,20 @@ export function CustomerSheet({ open, onOpenChange }: CustomerSheetProps) {
 
           {showCreate ? (
             <View className="gap-2">
+              <Text variant="label">{t('customer.namePlaceholder')}</Text>
               <Input
+                accessibilityLabel={t('customer.namePlaceholder')}
                 value={name}
                 onChangeText={setName}
-                placeholder={t('customer.namePlaceholder')}
               />
+              <Text variant="label">{t('customer.phonePlaceholder')}</Text>
               <Input
+                accessibilityLabel={t('customer.phonePlaceholder')}
                 value={phone}
                 onChangeText={(value) => setPhone(value.replace(/[^0-9+]/g, ''))}
                 keyboardType="phone-pad"
-                placeholder={t('customer.phonePlaceholder')}
               />
-              <Button size="sm" disabled={creating} onPress={() => void create()}>
+              <Button icon="user-plus" size="sm" disabled={creating} onPress={() => void create()}>
                 {creating ? t('customer.creating') : t('customer.create')}
               </Button>
             </View>

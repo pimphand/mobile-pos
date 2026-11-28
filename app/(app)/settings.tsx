@@ -1,6 +1,5 @@
-import Constants from 'expo-constants';
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, ScrollView } from 'react-native';
 import { AlertDialog } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -14,10 +13,14 @@ import { PrinterSettings } from '@/components/pos/printer-settings';
 import { changePassword } from '@/api/auth';
 import { toApiError } from '@/api/errors';
 import { useI18n, type Locale } from '@/i18n';
+import { usePreferences } from '@/stores/preferences';
+import { themeNames, type ThemeName } from '@/theme';
 import { useAuthStore } from '@/stores/auth';
 
 export default function SettingsScreen() {
   const { t, locale, setLocale } = useI18n();
+  const theme = usePreferences((state) => state.theme);
+  const setTheme = usePreferences((state) => state.setTheme);
   const user = useAuthStore((state) => state.user);
   const offline = useAuthStore((state) => state.offline);
   const logout = useAuthStore((state) => state.logout);
@@ -29,9 +32,6 @@ export default function SettingsScreen() {
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
-
-  const apiBaseUrl = (Constants.expoConfig?.extra?.apiBaseUrl as string | undefined) ?? '—';
-  const version = Constants.expoConfig?.version ?? '—';
 
   async function handleChangePassword(): Promise<void> {
     setPasswordError(null);
@@ -83,46 +83,61 @@ export default function SettingsScreen() {
             ]}
             onChange={setLocale}
           />
+          <Select<ThemeName>
+            label={t('settings.theme')}
+            value={theme}
+            options={themeNames.map((name) => ({ value: name, label: t(`settings.theme.${name}`) }))}
+            onChange={setTheme}
+          />
         </CardContent>
       </Card>
 
       <PrinterSettings />
 
-      <Button variant="outline" onPress={() => setPasswordOpen(true)}>
+      <Button icon="key" variant="outline" onPress={() => setPasswordOpen(true)}>
         {t('settings.passwordTitle')}
       </Button>
-      <Button variant="destructive" onPress={() => setConfirmOpen(true)}>
+      <Button icon="log-out" variant="destructive" onPress={() => setConfirmOpen(true)}>
         {t('settings.logout')}
       </Button>
 
-      <Sheet open={passwordOpen} onOpenChange={setPasswordOpen} title={t('settings.passwordTitle')}>
-        <View className="gap-3">
-          {passwordError ? <Text className="text-destructive">{passwordError}</Text> : null}
+      <Sheet dismissDisabled={passwordBusy} open={passwordOpen} onOpenChange={setPasswordOpen} title={t('settings.passwordTitle')}>
+        <ScrollView contentContainerClassName="gap-3" keyboardShouldPersistTaps="handled">
+          {passwordError ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="text-destructive">{passwordError}</Text> : null}
+          <Text variant="label">{t('settings.passwordCurrent')}</Text>
           <Input
-            placeholder={t('settings.passwordCurrent')}
+            accessibilityLabel={t('settings.passwordCurrent')}
+            autoComplete="current-password"
+            editable={!passwordBusy}
             secureTextEntry
             autoCapitalize="none"
             value={currentPassword}
             onChangeText={setCurrentPassword}
           />
+          <Text variant="label">{t('settings.passwordNew')}</Text>
           <Input
-            placeholder={t('settings.passwordNew')}
+            accessibilityLabel={t('settings.passwordNew')}
+            autoComplete="new-password"
+            editable={!passwordBusy}
             secureTextEntry
             autoCapitalize="none"
             value={newPassword}
             onChangeText={setNewPassword}
           />
+          <Text variant="label">{t('settings.passwordConfirm')}</Text>
           <Input
-            placeholder={t('settings.passwordConfirm')}
+            accessibilityLabel={t('settings.passwordConfirm')}
+            autoComplete="new-password"
+            editable={!passwordBusy}
             secureTextEntry
             autoCapitalize="none"
             value={confirmPassword}
             onChangeText={setConfirmPassword}
           />
-          <Button disabled={passwordBusy} onPress={() => void handleChangePassword()}>
-            {t('settings.passwordSave')}
+          <Button icon="save" disabled={passwordBusy} onPress={() => void handleChangePassword()}>
+            {passwordBusy ? t('common.loading') : t('settings.passwordSave')}
           </Button>
-        </View>
+        </ScrollView>
       </Sheet>
 
       <AlertDialog

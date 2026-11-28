@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { cn } from '@/lib/utils';
 import { Sheet } from './sheet';
 import { Text } from './text';
@@ -34,24 +34,28 @@ export function Select<T extends string>({
       {label ? <Text variant="label">{label}</Text> : null}
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={[label, current?.label ?? placeholder].filter(Boolean).join(', ')}
+        accessibilityState={{ expanded: open }}
         onPress={() => setOpen(true)}
-        className="h-12 flex-row items-center justify-between rounded-md border border-input bg-background px-3"
+        className="min-h-12 flex-row items-center justify-between gap-2 py-2 rounded-md border border-input bg-background px-3"
       >
-        <Text className={current ? 'text-foreground' : 'text-muted-foreground'} numberOfLines={1}>
+        <Text className={cn('flex-1', current ? 'text-foreground' : 'text-muted-foreground')}>
           {current?.label ?? placeholder ?? ''}
         </Text>
         <Text variant="muted">▾</Text>
       </Pressable>
 
       <Sheet open={open} onOpenChange={setOpen} title={label}>
-        <View className="gap-1">
+        <ScrollView contentContainerClassName="gap-1">
           {options.map((option) => {
             const selected = option.value === value;
             return (
               <Pressable
                 key={option.value}
                 accessibilityRole="button"
+                accessibilityLabel={option.label}
                 accessibilityState={{ selected }}
+                aria-pressed={selected}
                 onPress={() => {
                   onChange(option.value);
                   setOpen(false);
@@ -62,11 +66,11 @@ export function Select<T extends string>({
                 )}
               >
                 <Text className={selected ? 'font-medium' : undefined}>{option.label}</Text>
-                {selected ? <Text variant="muted">✓</Text> : null}
+                {selected ? <Text aria-hidden variant="muted">✓</Text> : null}
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
       </Sheet>
     </View>
   );

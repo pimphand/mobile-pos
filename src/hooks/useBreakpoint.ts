@@ -14,6 +14,7 @@ export function useBreakpoint() {
     width,
     height,
     layout,
+    useSideLayout: width >= 600 && width > height,
     isCompact: layout === 'compact',
     isMedium: layout === 'medium',
     isExpanded: layout === 'expanded',

@@ -66,6 +66,7 @@ export default function SyncScreen() {
         title={t('sync.title')}
         right={
           <Button
+            icon="refresh-cw"
             size="sm"
             disabled={syncing || pending === 0 || offline}
             onPress={() => void runSyncAll()}
@@ -84,30 +85,37 @@ export default function SyncScreen() {
       <View className="flex-row gap-2">
         <Card className="flex-1 p-3">
           <Text variant="muted">{t('sync.pending')}</Text>
-          <Text className="text-xl font-semibold">{pending}</Text>
+          <Text className="text-xl font-semibold tabular-nums">{pending}</Text>
         </Card>
         <Card className="flex-1 p-3">
           <Text variant="muted">{t('sync.failed')}</Text>
-          <Text className="text-xl font-semibold">{failed}</Text>
+          <Text className="text-xl font-semibold tabular-nums">{failed}</Text>
         </Card>
         <Card className="flex-1 p-3">
           <Text variant="muted">{t('sync.total')}</Text>
-          <Text className="text-xl font-semibold">{entries.length}</Text>
+          <Text className="text-xl font-semibold tabular-nums">{entries.length}</Text>
         </Card>
       </View>
 
       {lastInvoice ? (
         <Text className="text-sm">{t('sync.lastSynced', { invoice: lastInvoice })}</Text>
       ) : null}
-      {notice ? <Text className="text-sm">{notice}</Text> : null}
+      {notice ? <Text accessibilityLiveRegion="polite" className="text-sm">{notice}</Text> : null}
       {error ? (
-        <Text className="text-sm text-destructive">
-          {error.code === 'UNAVAILABLE'
-            ? t('pay.errorNetwork')
-            : error.code === 'PERMISSION_DENIED'
-              ? t('sales.permissionDenied')
-              : error.message}
-        </Text>
+        <View className="items-start gap-2 rounded-lg border border-border bg-card p-3">
+          <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="text-sm text-destructive">
+            {error.code === 'UNAVAILABLE'
+              ? t('pay.errorNetwork')
+              : error.code === 'PERMISSION_DENIED'
+                ? t('sales.permissionDenied')
+                : error.message}
+          </Text>
+          {error.code !== 'PERMISSION_DENIED' ? (
+            <Button icon="refresh-cw" size="sm" variant="outline" disabled={loading || syncing} onPress={() => void load()}>
+              {t('common.retry')}
+            </Button>
+          ) : null}
+        </View>
       ) : null}
 
       {loading && entries.length === 0 ? (
@@ -116,7 +124,7 @@ export default function SyncScreen() {
         </View>
       ) : null}
 
-      {!loading && entries.length === 0 ? (
+      {!loading && !error && entries.length === 0 ? (
         <EmptyState title={t('sync.emptyTitle')} body={t('sync.emptyBody')} />
       ) : null}
 
@@ -158,6 +166,7 @@ export default function SyncScreen() {
 
               <View className="flex-row gap-2">
                 <Button
+                  icon="refresh-cw"
                   size="sm"
                   variant="outline"
                   className="flex-1"
@@ -167,6 +176,7 @@ export default function SyncScreen() {
                   {t('sync.retry')}
                 </Button>
                 <Button
+                  icon="trash-2"
                   size="sm"
                   variant="ghost"
                   disabled={syncing}

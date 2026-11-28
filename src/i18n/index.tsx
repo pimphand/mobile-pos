@@ -3,9 +3,9 @@ import {
   useCallback,
   useContext,
   useMemo,
-  useState,
   type ReactNode,
 } from 'react';
+import { usePreferences } from '@/stores/preferences';
 import { en } from './en';
 import { id, type TranslationKey } from './id';
 
@@ -22,17 +22,9 @@ interface I18nValue {
 
 const I18nContext = createContext<I18nValue | null>(null);
 
-function detectLocale(): Locale {
-  try {
-    const tag = Intl.DateTimeFormat().resolvedOptions().locale ?? 'id';
-    return tag.toLowerCase().startsWith('en') ? 'en' : 'id';
-  } catch {
-    return 'id';
-  }
-}
-
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocale] = useState<Locale>(detectLocale);
+  const locale = usePreferences((state) => state.locale);
+  const setLocale = usePreferences((state) => state.setLocale);
 
   const t = useCallback(
     (key: TranslationKey, vars?: Record<string, string | number>) => {
@@ -47,7 +39,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [locale],
   );
 
-  const value = useMemo(() => ({ locale, setLocale, t }), [locale, t]);
+  const value = useMemo(() => ({ locale, setLocale, t }), [locale, setLocale, t]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

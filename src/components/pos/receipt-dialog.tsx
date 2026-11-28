@@ -113,14 +113,14 @@ export function ReceiptDialog({ open, onOpenChange, receipt }: ReceiptDialogProp
           <Button size="sm" variant="outline" onPress={() => onOpenChange(false)}>
             {t('receipt.done')}
           </Button>
-          <Button size="sm" disabled={printing} onPress={() => void handlePrint()}>
+          <Button icon="printer" size="sm" disabled={printing} onPress={() => void handlePrint()}>
             {printing ? t('receipt.printing') : t('receipt.print')}
           </Button>
         </View>
       }
     >
       <ScrollView className="max-h-[60vh]" contentContainerClassName="gap-1">
-        {error ? <Text className="text-sm text-destructive">{t(error)}</Text> : null}
+        {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="text-sm text-destructive">{t(error)}</Text> : null}
         {showSetting(settings, 'show_store_name') && receipt.storeName ? (
           <Text className="text-center text-base font-semibold uppercase">{receipt.storeName}</Text>
         ) : null}

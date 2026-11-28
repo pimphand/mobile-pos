@@ -14,7 +14,7 @@ export function Screen({ children, scroll = true, className }: ScreenProps) {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} className={cn('flex-1 bg-background', className)}>
       {scroll ? (
-        <ScrollView contentContainerClassName="gap-4 p-4 pb-8" keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerClassName="w-full max-w-4xl self-center gap-4 p-4 pb-8" keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
       ) : (
@@ -34,7 +34,7 @@ export function PageHeader({ title, subtitle, right }: PageHeaderProps) {
   return (
     <View className="flex-row items-start justify-between gap-3">
       <View className="flex-1 gap-1">
-        <Text variant="title">{title}</Text>
+        <Text accessibilityRole="header" variant="title">{title}</Text>
         {subtitle ? <Text variant="muted">{subtitle}</Text> : null}
       </View>
       {right}
@@ -50,7 +50,7 @@ interface EmptyStateProps {
 
 export function EmptyState({ title, body, action }: EmptyStateProps) {
   return (
-    <View className="items-center gap-2 rounded-xl border border-dashed border-border p-6">
+    <View className="items-center gap-2 rounded-xl border border-border bg-card p-6">
       <Text variant="subtitle" className="text-center">
         {title}
       </Text>
@@ -70,8 +70,8 @@ interface InfoRowProps {
 export function InfoRow({ label, value }: InfoRowProps) {
   return (
     <View className="flex-row items-center justify-between gap-3">
-      <Text variant="muted">{label}</Text>
-      <Text className="shrink text-right">{value}</Text>
+      <Text variant="muted" className="shrink">{label}</Text>
+      <Text className="shrink text-right font-medium tabular-nums">{value}</Text>
     </View>
   );
 }

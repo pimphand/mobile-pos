@@ -1,5 +1,5 @@
 import { Redirect } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { useI18n } from '@/i18n';
 import { useAuthStore } from '@/stores/auth';
 
 export default function LoginScreen() {
+  const passwordInput = useRef<React.ComponentRef<typeof Input>>(null);
   const { t } = useI18n();
   const status = useAuthStore((state) => state.status);
   const submitting = useAuthStore((state) => state.submitting);
@@ -65,7 +66,7 @@ export default function LoginScreen() {
         >
           <View className="w-full max-w-md self-center gap-4">
             <View className="gap-1">
-              <Text variant="title">{t('login.title')}</Text>
+              <Text accessibilityRole="header" variant="title">{t('login.title')}</Text>
               <Text variant="muted">{t('login.subtitle')}</Text>
             </View>
 
@@ -78,7 +79,9 @@ export default function LoginScreen() {
                     onChangeText={changeUsername}
                     autoCapitalize="none"
                     autoCorrect={false}
-                    placeholder="kasir01"
+                    accessibilityLabel={t('login.username')}
+                    autoComplete="username"
+                    onSubmitEditing={() => passwordInput.current?.focus()}
                     returnKeyType="next"
                     editable={!submitting}
                   />
@@ -92,16 +95,19 @@ export default function LoginScreen() {
                     secureTextEntry
                     autoCapitalize="none"
                     autoCorrect={false}
-                    placeholder="••••••••"
+                    ref={passwordInput}
+                    accessibilityLabel={t('login.password')}
+                    autoComplete="current-password"
                     returnKeyType="done"
                     editable={!submitting}
                     onSubmitEditing={submit}
                   />
                 </View>
 
-                {errorText ? <Text className="text-destructive">{errorText}</Text> : null}
+                {errorText ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="text-destructive">{errorText}</Text> : null}
 
                 <Button
+                  icon="log-in"
                   disabled={!canSubmit || submitting}
                   className="mt-2"
                   onPress={submit}

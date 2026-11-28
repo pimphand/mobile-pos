@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, FlatList, Pressable, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, FlatList, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Link, useFocusEffect } from 'expo-router';
 import { Button } from '@/components/ui/button';
@@ -37,7 +37,7 @@ import type { Product, ProductSKU, StoreInfo, StoreSettings } from '@/types';
 
 export default function PosScreen() {
   const { t } = useI18n();
-  const { width, isMedium, isExpanded } = useBreakpoint();
+  const { width, useSideLayout } = useBreakpoint();
 
   const shift = useShiftStore((state) => state.shift);
   const shiftStatus = useShiftStore((state) => state.status);
@@ -57,6 +57,7 @@ export default function PosScreen() {
   const queuedCount = useSyncStore((state) => state.entries.length);
   const loadQueue = useSyncStore((state) => state.load);
 
+  const [catalogWidth, setCatalogWidth] = useState(0);
   const [query, setQuery] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
@@ -169,12 +170,11 @@ export default function PosScreen() {
     }, [refreshShift]),
   );
 
-  const columns = isExpanded ? 4 : isMedium ? 3 : 2;
-  const cardWidth = useMemo(() => {
-    const horizontalPadding = 16 * 2;
-    const gap = 12 * (columns - 1);
-    return Math.floor((width - horizontalPadding - gap) / columns);
-  }, [width, columns]);
+  const gridWidth = catalogWidth || width;
+  const gridPadding = 16;
+  const gridGap = 12;
+  const columns = Math.min(5, Math.max(2, Math.floor((gridWidth - 2 * gridPadding + gridGap) / (152 + gridGap))));
+  const cardWidth = Math.max(0, Math.floor((gridWidth - 2 * gridPadding - gridGap * (columns - 1)) / columns));
 
   const skuOptions = (skuTarget?.skus ?? []).filter(
     (sku) => sku.is_active && sku.stock > 0,
@@ -265,16 +265,15 @@ export default function PosScreen() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-background">
-      <View className="gap-3 px-4 pt-2">
+      <View className="gap-3 px-4 pt-2" onLayout={(event) => setCatalogWidth(event.nativeEvent.layout.width)}>
         <PageHeader
           title={t('pos.title')}
-          subtitle={t('pos.subtitle')}
+          subtitle={useSideLayout ? undefined : t('pos.subtitle')}
           right={
             shiftOpen ? (
               <View className="flex-row items-center gap-2">
-                {/* <Badge variant="secondary">{t('pos.shiftOpen')}</Badge> */}
                 <Link href="/shift" asChild>
-                  <Button variant="destructive" size="sm" className="h-8 px-2.5" textClassName="text-xs">
+                  <Button icon="lock" variant="outline" size="sm" textClassName="text-sm">
                     {t('shift.closeAction')}
                   </Button>
                 </Link>
@@ -293,7 +292,7 @@ export default function PosScreen() {
               </Text>
             </View>
             <Link href="/sync" asChild>
-              <Button size="sm" variant="outline">
+              <Button icon="refresh-cw" size="sm" variant="outline">
                 {t('offline.openSync')}
               </Button>
             </Link>
@@ -306,10 +305,12 @@ export default function PosScreen() {
               value={query}
               onChangeText={setQuery}
               returnKeyType="search"
+              accessibilityLabel={t('pos.searchPlaceholder')}
               placeholder={t('pos.searchPlaceholder')}
-              className="h-10 flex-1"
+              className="min-w-0 flex-1"
             />
             <Button
+              icon="list"
               size="sm"
               variant="outline"
               onPress={() => setHoldsOpen(true)}
@@ -328,7 +329,7 @@ export default function PosScreen() {
               body={t('pos.shiftClosedBody')}
               action={
                 <Link href="/shift" asChild>
-                  <Button>{t('pos.openShift')}</Button>
+                  <Button icon="unlock">{t('pos.openShift')}</Button>
                 </Link>
               }
             />
@@ -349,8 +350,8 @@ export default function PosScreen() {
           extraData={items}
           keyExtractor={(product) => product.id}
           numColumns={columns}
-          columnWrapperStyle={{ gap: 12 }}
-          contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 24 }}
+          columnWrapperStyle={{ gap: gridGap }}
+          contentContainerStyle={{ padding: gridPadding, gap: gridGap, paddingBottom: 24 }}
           keyboardShouldPersistTaps="handled"
           renderItem={({ item }) => (
             <ProductCard
@@ -373,12 +374,17 @@ export default function PosScreen() {
               <EmptyState
                 title={t('pos.catalogError')}
                 body={catalogError.code === 'UNAVAILABLE' ? t('pay.errorNetwork') : t('pay.errorGeneric')}
-                action={<Button size="sm" onPress={() => void loadProducts(query)}>{t('common.retry')}</Button>}
+                action={<Button icon="refresh-cw" size="sm" onPress={() => void loadProducts(query)}>{t('common.retry')}</Button>}
               />
             ) : (
               <EmptyState
                 title={t('pos.catalogEmptyTitle')}
                 body={t('pos.catalogEmptyBody')}
+                action={query.trim() ? (
+                  <Button icon="x" size="sm" variant="outline" onPress={() => setQuery('')}>
+                    {t('common.clearSearch')}
+                  </Button>
+                ) : undefined}
               />
             )
           }
@@ -388,12 +394,12 @@ export default function PosScreen() {
       {shiftOpen && items.length > 0 ? (
         <View className="border-t border-border bg-background px-4 py-3">
           <Animated.View style={{ transform: [{ scale: cartPulse }] }}>
-            <Button onPress={() => setCartOpen(true)}>
-              <View className="flex-1 flex-row items-center justify-between">
+            <Button icon="shopping-cart" onPress={() => setCartOpen(true)}>
+              <View className="flex-1 flex-row flex-wrap items-center justify-between gap-x-3">
                 <Text className="text-primary-foreground">
                   {t('pos.cart')} · {t('pos.itemCount', { count: totals.itemCount })}
                 </Text>
-                <Text className="font-semibold text-primary-foreground">
+                <Text className="font-semibold tabular-nums text-primary-foreground">
                   {formatIDR(totals.total)}
                 </Text>
               </View>
@@ -446,7 +452,7 @@ export default function PosScreen() {
         }}
         title={t('pos.skuTitle')}
       >
-        <View className="gap-2">
+        <ScrollView contentContainerClassName="gap-2">
           {skuOptions.map((sku) => {
             const remaining = availableStock(sku.stock, sku.id, items);
             return (
@@ -461,7 +467,7 @@ export default function PosScreen() {
                 }}
                 className={`flex-row items-center justify-between rounded-md border border-border p-3 ${remaining <= 0 ? 'opacity-50' : ''}`}
               >
-                <View className="gap-1">
+                <View className="flex-1 gap-1 pr-2">
                   <Text>{sku.variant || sku.sku}</Text>
                   <Text variant="muted">{t('pos.stock', { count: remaining })}</Text>
                 </View>
@@ -469,7 +475,7 @@ export default function PosScreen() {
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
       </Sheet>
     </SafeAreaView>
   );
